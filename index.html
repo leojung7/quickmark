@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#161d26" media="(prefers-color-scheme: dark)">
+<title>QuickMark — Fast Image Annotation</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data: blob:; connect-src https:; base-uri 'none'; form-action 'none'">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header id="topbar" aria-label="Primary actions">
+  <button type="button" id="btnNew" class="icon-btn" aria-label="New image or clear saved work" title="New / Clear">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+    <span class="lbl">New</span>
+  </button>
+  <button type="button" id="btnUndo" class="icon-btn" aria-label="Undo" title="Undo (Ctrl+Z)" disabled>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>
+    <span class="lbl">Undo</span>
+  </button>
+  <button type="button" id="btnRedo" class="icon-btn" aria-label="Redo" title="Redo (Ctrl+Y)" disabled>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg>
+    <span class="lbl">Redo</span>
+  </button>
+  <button type="button" id="btnFit" class="icon-btn" aria-label="Fit image to screen" title="Fit to screen (0)" disabled>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
+    <span class="lbl">Fit</span>
+  </button>
+  <div class="spacer"></div>
+  <button type="button" id="btnQuickCopy" class="icon-btn desktop-only" aria-label="Copy annotated image" title="Copy image" disabled>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+    <span>Copy</span>
+  </button>
+  <button type="button" id="btnExport" class="go export-btn" aria-label="Export, copy, share or download image" disabled>
+    <span>Export</span>
+  </button>
+</header>
+
+<div id="tabBanner" class="banner" role="alert" hidden>
+  <span>QuickMark is open in another tab. Autosave is paused here to avoid overwriting it.</span>
+  <button type="button" id="btnTakeOver" class="banner-btn">Use this tab</button>
+</div>
+
+<div id="quotaBanner" class="banner warn" role="alert" hidden>
+  <span id="quotaText">Local storage is full. Export or download your PNG to keep your edits.</span>
+  <button type="button" id="btnDismissQuota" class="banner-btn" aria-label="Dismiss storage warning">OK</button>
+</div>
+
+<main id="stage">
+  <canvas id="c" aria-label="Annotated image canvas" role="img"></canvas>
+
+  <button type="button" id="zoomPill" aria-label="Reset zoom to fit screen" hidden>100%</button>
+
+  <div id="cropBar" hidden role="region" aria-label="Crop controls">
+    <span id="cropDims">0 × 0 px</span>
+    <div class="crop-actions">
+      <button type="button" id="btnCropReset">Reset</button>
+      <button type="button" id="btnCropCancel">Cancel</button>
+      <button type="button" id="btnCropApply" class="go">Apply Crop</button>
+    </div>
+  </div>
+
+  <section id="empty" aria-label="Import an image">
+    <div class="empty-card">
+      <div class="brand-mark" aria-hidden="true">QM</div>
+      <h1>QuickMark</h1>
+      <p class="subtitle">Import a screenshot, mark it up, and send it straight to chat.</p>
+
+      <div class="import-actions">
+        <button type="button" id="btnPaste" class="go big-btn">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/></svg>
+          <span>Paste Image</span>
+        </button>
+
+        <div class="file-row">
+          <label class="btn big-btn" for="filePhotos">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
+            <span>Photos</span>
+            <input id="filePhotos" type="file" accept="image/*" class="sr-only">
+          </label>
+          <label class="btn big-btn" for="fileDocs">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>
+            <span>Files</span>
+            <input id="fileDocs" type="file" accept=".png,.jpg,.jpeg,.webp,.heic,.heif,image/png,image/jpeg,image/webp,image/heic,image/heif" class="sr-only">
+          </label>
+        </div>
+      </div>
+
+      <form id="urlForm" class="url-row" novalidate>
+        <input id="urlInput" type="url" inputmode="url" placeholder="Or paste an https:// image link" aria-label="Image link URL" autocomplete="off" spellcheck="false">
+        <button type="submit" id="btnOpenUrl">Open</button>
+      </form>
+
+      <div class="empty-footer">
+        <p class="privacy-note">Everything stays on this device. No account, no uploads. Supported: PNG, JPEG, WebP (and HEIC where your browser supports it).</p>
+        <button type="button" id="btnEmptyTheme" class="link-btn">Switch theme</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div id="morePanel" class="more-panel" role="region" aria-label="More tools and actions" hidden>
+  <div class="more-grid">
+    <button type="button" data-t="text" class="tool-btn" aria-pressed="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7V4h16v3M9 20h6M12 4v16"/></svg>
+      <span>Text</span>
+    </button>
+    <button type="button" data-t="highlight" class="tool-btn" aria-pressed="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11l-6 6v3h9l3-3"/><path d="M22 12l-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/></svg>
+      <span>Highlight</span>
+    </button>
+    <button type="button" data-t="eraser" class="tool-btn" aria-pressed="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 20H7L3 16c-.6-.6-.6-1.5 0-2.1l10-10c.6-.6 1.5-.6 2.1 0l6 6c.6.6.6 1.5 0 2.1L13 20"/><path d="M6.5 12.5l5 5"/></svg>
+      <span>Eraser</span>
+    </button>
+    <button type="button" data-t="rect" class="tool-btn" aria-pressed="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="6" width="16" height="12" rx="1"/></svg>
+      <span>Rect</span>
+    </button>
+    <button type="button" data-t="arrow" class="tool-btn" aria-pressed="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19L19 5M10 5h9v9"/></svg>
+      <span>Arrow</span>
+    </button>
+    <button type="button" data-t="line" class="tool-btn" aria-pressed="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20L20 4"/></svg>
+      <span>Line</span>
+    </button>
+    <button type="button" id="btnCrop" class="tool-btn">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2v14a2 2 0 0 0 2 2h14"/><path d="M18 22V8a2 2 0 0 0-2-2H2"/></svg>
+      <span>Crop</span>
+    </button>
+    <button type="button" id="btnRotCCW" class="tool-btn" aria-label="Rotate 90 degrees counterclockwise">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+      <span>Rotate ⟲</span>
+    </button>
+    <button type="button" id="btnRotCW" class="tool-btn" aria-label="Rotate 90 degrees clockwise">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>
+      <span>Rotate ⟳</span>
+    </button>
+    <button type="button" id="btnResize" class="tool-btn">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>
+      <span>Resize</span>
+    </button>
+    <button type="button" id="btnList" class="tool-btn">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>
+      <span id="listCountLbl">List</span>
+    </button>
+    <button type="button" id="btnTheme" class="tool-btn" aria-label="Toggle light or dark theme">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+      <span>Theme</span>
+    </button>
+  </div>
+  <div class="more-meta">
+    <span id="dimsBadge"></span>
+    <button type="button" id="btnClearData" class="link-btn danger-text">Clear saved data</button>
+  </div>
+</div>
+
+<div id="ctxbar" aria-label="Tool options" hidden>
+  <div class="ctx-scroll">
+    <div id="colorGroup" class="ctx-group" role="group" aria-label="Color">
+      <button type="button" class="swatch" data-c="#e5232b" style="--sw:#e5232b" aria-label="Red" aria-pressed="true"></button>
+      <button type="button" class="swatch" data-c="#1557d6" style="--sw:#1557d6" aria-label="Blue" aria-pressed="false"></button>
+      <button type="button" class="swatch" data-c="#ffd60a" style="--sw:#ffd60a" aria-label="Yellow" aria-pressed="false"></button>
+      <button type="button" class="swatch" data-c="#16a34a" style="--sw:#16a34a" aria-label="Green" aria-pressed="false"></button>
+      <button type="button" class="swatch" data-c="#111827" style="--sw:#111827" aria-label="Black" aria-pressed="false"></button>
+      <button type="button" class="swatch" data-c="#ffffff" style="--sw:#ffffff" aria-label="White" aria-pressed="false"></button>
+    </div>
+
+    <div id="thickGroup" class="ctx-group seg" role="group" aria-label="Line thickness">
+      <button type="button" data-th="thin" aria-pressed="false">Thin</button>
+      <button type="button" data-th="med" aria-pressed="true">Med</button>
+      <button type="button" data-th="thick" aria-pressed="false">Thick</button>
+    </div>
+
+    <div id="selActions" class="ctx-group" role="group" aria-label="Selected item actions" hidden>
+      <button type="button" id="btnEditText">Edit</button>
+      <button type="button" id="btnDeleteSel" class="danger-btn">Delete</button>
+    </div>
+
+    <span id="toolHint" class="tool-hint" hidden></span>
+  </div>
+</div>
+
+<nav id="toolbar" aria-label="Annotation tools" hidden>
+  <button type="button" data-t="circle" class="tool-btn on" aria-pressed="true">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="12" rx="9" ry="7"/></svg>
+    <span>Circle</span>
+  </button>
+  <button type="button" data-t="note" class="tool-btn" aria-pressed="false">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v12l-4 4H4z"/><path d="M16 20v-4h4"/></svg>
+    <span>Note</span>
+  </button>
+  <button type="button" data-t="redact" class="tool-btn" aria-pressed="false">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="1" fill="currentColor" stroke="none"/></svg>
+    <span>Redact</span>
+  </button>
+  <button type="button" data-t="move" class="tool-btn" aria-pressed="false">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l-3 3 3 3M9 5l3-3 3 3M15 19l-3 3-3-3M19 9l3 3-3 3M2 12h20M12 2v20"/></svg>
+    <span>Move</span>
+  </button>
+  <button type="button" data-t="pen" class="tool-btn" aria-pressed="false">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+    <span>Pen</span>
+  </button>
+  <button type="button" id="btnMore" class="tool-btn" aria-expanded="false" aria-controls="morePanel">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.5" fill="currentColor"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><circle cx="19" cy="12" r="1.5" fill="currentColor"/></svg>
+    <span id="moreLbl">More</span>
+  </button>
+</nav>
+
+<div id="toast" role="status" aria-live="polite" hidden></div>
+
+<!-- Note / Text Editor Sheet -->
+<div id="editorSheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="editorTitle" hidden>
+  <div class="sheet-inner">
+    <div class="sheet-head">
+      <h2 id="editorTitle">Edit note</h2>
+      <button type="button" id="btnEditorCancel">Cancel</button>
+    </div>
+    <textarea id="noteInput" placeholder="Type your message…" rows="5" aria-label="Annotation text"></textarea>
+    <div class="sheet-colors" role="group" aria-label="Text or note color">
+      <button type="button" class="swatch" data-ec="#e5232b" style="--sw:#e5232b" aria-label="Red"></button>
+      <button type="button" class="swatch" data-ec="#1557d6" style="--sw:#1557d6" aria-label="Blue"></button>
+      <button type="button" class="swatch" data-ec="#ffd60a" style="--sw:#ffd60a" aria-label="Yellow"></button>
+      <button type="button" class="swatch" data-ec="#16a34a" style="--sw:#16a34a" aria-label="Green"></button>
+      <button type="button" class="swatch" data-ec="#111827" style="--sw:#111827" aria-label="Black"></button>
+      <button type="button" class="swatch" data-ec="#ffffff" style="--sw:#ffffff" aria-label="White"></button>
+    </div>
+    <div class="sheet-actions">
+      <button type="button" id="btnEditorDelete" class="danger-btn">Delete</button>
+      <button type="button" id="btnEditorDone" class="go">Done</button>
+    </div>
+  </div>
+</div>
+
+<!-- Resize Image Sheet -->
+<div id="resizeSheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="resizeTitle" hidden>
+  <div class="sheet-inner">
+    <div class="sheet-head">
+      <h2 id="resizeTitle">Resize output image</h2>
+      <button type="button" id="btnResizeCancel">Close</button>
+    </div>
+    <p class="sheet-desc" id="resizeOrigInfo">Current crop: 0 × 0 px</p>
+    <div class="resize-inputs">
+      <label>
+        <span>Width (px)</span>
+        <input id="resizeW" type="number" inputmode="numeric" min="32" max="8192">
+      </label>
+      <label>
+        <span>Height (px)</span>
+        <input id="resizeH" type="number" inputmode="numeric" min="32" max="8192">
+      </label>
+    </div>
+    <label class="check-row">
+      <input id="resizeLock" type="checkbox" checked>
+      <span>Lock aspect ratio</span>
+    </label>
+    <div class="preset-row" role="group" aria-label="Quick size presets">
+      <button type="button" data-rp="1">100%</button>
+      <button type="button" data-rp="0.75">75%</button>
+      <button type="button" data-rp="0.5">50%</button>
+      <button type="button" data-rw="1080">1080w</button>
+      <button type="button" data-rw="1600">1600w</button>
+    </div>
+    <p class="resize-preview" id="resizePreview"></p>
+    <div class="sheet-actions">
+      <button type="button" id="btnResizeReset">Reset 100%</button>
+      <button type="button" id="btnResizeApply" class="go">Apply Size</button>
+    </div>
+  </div>
+</div>
+
+<!-- Export / Copy / Share / Download Sheet -->
+<div id="exportSheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="exportTitle" hidden>
+  <div class="sheet-inner export-inner">
+    <div class="sheet-head">
+      <h2 id="exportTitle">Export PNG</h2>
+      <button type="button" id="btnExportClose">Back</button>
+    </div>
+    <div class="export-preview-wrap">
+      <img id="exportPreview" alt="Preview of your finished annotated image">
+    </div>
+    <p id="exportMeta" class="sheet-desc"></p>
+    <p id="exportStatus" class="export-status" role="status" aria-live="polite" hidden></p>
+    <p id="redactNote" class="redact-note" hidden>Redacted areas are permanently blacked out in the exported PNG. Your local session keeps the original image until cleared.</p>
+    <div class="export-actions">
+      <button type="button" id="btnCopyImg" class="go big-btn">Copy Image</button>
+      <button type="button" id="btnShareImg" class="big-btn">Share Image</button>
+      <button type="button" id="btnDownloadImg" class="big-btn">Download PNG</button>
+    </div>
+    <p id="fallbackTip" class="fallback-tip" hidden>On iPhone/iPad you can also press and hold the preview above and choose <strong>Copy</strong> or <strong>Save to Photos</strong>.</p>
+  </div>
+</div>
+
+<!-- Accessible Annotations List Sheet -->
+<div id="listSheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="listTitle" hidden>
+  <div class="sheet-inner">
+    <div class="sheet-head">
+      <h2 id="listTitle">Annotations</h2>
+      <button type="button" id="btnListClose">Close</button>
+    </div>
+    <div id="listBody" class="list-body"></div>
+  </div>
+</div>
+
+<!-- Confirmation Dialog Sheet -->
+<div id="confirmSheet" class="sheet confirm-sheet" role="alertdialog" aria-modal="true" aria-labelledby="confirmTitle" aria-describedby="confirmBody" hidden>
+  <div class="sheet-inner confirm-inner">
+    <h2 id="confirmTitle">Confirm</h2>
+    <p id="confirmBody" class="sheet-desc"></p>
+    <div class="sheet-actions">
+      <button type="button" id="btnConfirmNo">Cancel</button>
+      <button type="button" id="btnConfirmYes" class="go">Confirm</button>
+    </div>
+  </div>
+</div>
+
+<script src="app.js" defer></script>
+</body>
+</html>
