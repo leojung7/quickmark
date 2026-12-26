@@ -73,6 +73,7 @@
 
       <div class="import-actions">
           <button type="button" id="btnAiStart" class="go big-btn">AI Check (image or video)</button>
+          <button type="button" id="btnPasteAi" class="big-btn">Paste &amp; AI Check</button>
         <button type="button" id="btnPaste" class="go big-btn">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/></svg>
           <span>Paste Image</span>
@@ -96,6 +97,7 @@
             <input id="fileDocs" type="file" accept=".png,.jpg,.jpeg,.webp,.heic,.heif,image/png,image/jpeg,image/webp,image/heic,image/heif" class="sr-only">
           </label>
         </div>
+        <label class="btn big-btn" for="emptyVideo">Video<input id="emptyVideo" type="file" accept="video/*" class="sr-only"></label>
       </div>
 
       <form id="urlForm" class="url-block" novalidate>
@@ -437,6 +439,7 @@
           <input id="impFileDocs" type="file" accept=".png,.jpg,.jpeg,.webp,.heic,.heif,image/png,image/jpeg,image/webp,image/heic,image/heif" class="sr-only">
         </label>
       </div>
+        <label class="btn big-btn" for="impVideo">Video<input id="impVideo" type="file" accept="video/*" class="sr-only"></label>
     </div>
 
     <form id="impUrlForm" class="url-block" novalidate>
@@ -469,12 +472,16 @@
 <div id="aiSheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="aiTitle" hidden>
  <div class="sheet-inner ai-inner">
   <div class="sheet-head"><h2 id="aiTitle">AI authenticity check</h2><button type="button" id="aiClose">Close</button></div>
+  <p id="aiActiveTarget" class="ai-output" role="status" aria-live="polite">No active image.</p>
+  <button type="button" id="aiClipboard">Use Clipboard Image</button><div id="aiPasteWrap" hidden><p class="sheet-desc">Clipboard blocked? Press and hold below, then Paste.</p><div id="aiPasteBox" class="paste-box" contenteditable="true" role="textbox" aria-label="Paste image here"></div></div>
   <p class="sheet-desc">AI detection is probabilistic, not proof. A trained classifier is required to analyze images without provenance markers.</p>
   <label for="aiSource">Source type</label><select id="aiSource"><option value="unknown">Unknown</option><option value="photo">Photo</option><option value="screenshot">Screenshot</option><option value="video">Video frame</option></select>
   <p id="aiSourceNote" class="sheet-desc">Source unknown. Do not interpret an uncertain result as proof.</p>
   <button type="button" id="aiInspect">Inspect file evidence locally</button>
   <p id="aiEvidence" class="ai-output" role="status" aria-live="polite">Not inspected</p>
+  <details><summary>Optional C2PA signature verification</summary><label for="aiVerifyEndpoint">Trusted HTTPS verifier endpoint</label><input id="aiVerifyEndpoint" type="url" placeholder="https://your-verifier.example/verify"><button type="button" id="aiVerify">Verify after consent</button><p id="aiVerifyStatus" class="ai-output" role="status" aria-live="polite">Not verified</p></details>
   <div class="ai-section"><h3>Video frame analysis</h3>
+   <label for="aiBatchCount">Frames to sample (3–6)</label><select id="aiBatchCount"><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option></select>
    <label class="btn" for="aiVideo">Choose video (optional)<input id="aiVideo" type="file" accept="video/*" class="sr-only"></label>
    <p id="aiVideoStatus" class="sheet-desc" role="status" aria-live="polite">Choose a local video to extract up to 3 representative frames. Video stays on this device until you approve analysis.</p>
    <div id="aiFrames" class="ai-frames"></div>
@@ -483,6 +490,7 @@
   <details class="ai-section" open><summary>Classifier connection</summary>
    <p class="sheet-desc">Enter a trusted HTTPS endpoint. No classifier is bundled. Images or extracted frames are uploaded only after confirmation. Never enter secret API keys here.</p>
    <label for="aiEndpoint">HTTPS classifier endpoint</label><input id="aiEndpoint" type="url" placeholder="https://your-service.example/analyze">
+   <label class="check-row"><input id="aiForensic" type="checkbox"><span>Multi-view / forensic pass (still image + 3 crops)</span></label>
    <button type="button" id="aiRun" class="go">Analyze selected image / frames</button><button type="button" id="aiCancel" hidden>Cancel</button>
    <p id="aiResult" class="ai-output" role="status" aria-live="polite">No model analysis yet.</p>
    <div id="aiFrameResults" class="ai-results-list"></div>
@@ -495,6 +503,16 @@
   </div>
  </div>
 </div>
+<div id="videoPickerSheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="videoPickerTitle" hidden><div class="sheet-inner video-picker-inner">
+<div class="sheet-head"><h2 id="videoPickerTitle">Choose video frame</h2><button type="button" id="videoPickerClose">Close</button></div>
+<p id="videoPickerStatus" class="sheet-desc" role="status" aria-live="polite">Choose a video up to 200 MB.</p>
+<video id="videoPickerPlayer" muted playsinline preload="metadata" controls></video>
+<label for="videoFrameSlider">Frame position</label><input id="videoFrameSlider" type="range" min="0" max="1000" value="0" step="1">
+<output id="videoFrameTime" for="videoFrameSlider">0.000s</output>
+<div class="video-controls"><button type="button" id="videoBack">-0.1s</button><button type="button" id="videoForward">+0.1s</button><button type="button" data-vp="0.2">20%</button><button type="button" data-vp="0.5">50%</button><button type="button" data-vp="0.8">80%</button></div>
+<button type="button" id="videoUseFrame" class="go">Use Frame in Editor</button>
+<p class="sheet-desc">Frame extraction stays on this device. Imported frame becomes an editable PNG. This does not authenticate the video.</p>
+</div></div>
 <script src="app.js" defer></script>
 </body>
 </html>
