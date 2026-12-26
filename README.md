@@ -29,3 +29,15 @@ Clipboard functionality generally requires HTTPS or localhost.
 ## GitHub Pages
 
 Deploy the four root files (`index.html`, `styles.css`, `app.js`, `README.md`) through repository Settings > Pages. No deployment is performed by this package.
+
+### Experimental AI Check
+More > AI Check inspects limited metadata-like text locally. This is not AI detection. Optionally enter a trusted HTTPS classifier endpoint and explicitly confirm image upload. POST multipart `image`; response JSON `{ "label": "ai" | "human" | "uncertain", "score": 0.0..1.0 }`. No model or endpoint is bundled. Endpoint must support browser CORS; never embed secret API keys. Classifier assessments are not proof.
+
+AI Check is now the leftmost main toolbar action; Arrow moved to More. Source selector: Unknown, Photo, Screenshot, Video frame. Video-frame guidance explicitly warns that one still frame cannot establish video origin.
+
+### Advanced AI workflow
+- Local video import (max 200 MB) extracts 3 PNG frames at 20%, 50%, and 80% of the video duration, capped at 1280 px on the longest side. Browser codec support varies. The video is not uploaded; frames are sent only after explicit approval.
+- Model endpoint contract: POST multipart field `image`; JSON `{ "label": "ai"|"human"|"uncertain", "score": 0..1, "regions": [{"x":0..1,"y":0..1,"w":0..1,"h":0..1,"score":0..1}] }`. Regions are optional normalized rectangles. A model must actually produce them; QuickMark never invents them.
+- Three frames are classified independently. No invented combined confidence score. Region highlighting applies only to a single imported still image and creates editable yellow rectangles, not destructive changes.
+- Source URL field records a user-provided URL but does not authenticate or reverse-search it. Downloadable JSON report records the model responses, source type, and limitations.
+- No trained AI model, video-specific temporal model, reverse-image search, C2PA signature verifier, or service backend is bundled. Without a compatible classifier endpoint, no pixel-based AI detection occurs.

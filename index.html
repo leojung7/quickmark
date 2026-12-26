@@ -72,6 +72,7 @@
       <p class="subtitle">Import a screenshot, mark it up, and send it straight to chat.</p>
 
       <div class="import-actions">
+          <button type="button" id="btnAiStart" class="go big-btn">AI Check (image or video)</button>
         <button type="button" id="btnPaste" class="go big-btn">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/></svg>
           <span>Paste Image</span>
@@ -120,6 +121,11 @@
 
 <div id="morePanel" class="more-panel" role="region" aria-label="More tools and actions" hidden>
   <div class="more-grid">
+  <button type="button" data-t="arrow" class="tool-btn" aria-pressed="false">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19L19 5M10 5h9v9"/></svg>
+    <span>Arrow</span>
+  </button>
+
     <button type="button" data-t="text" class="tool-btn" aria-pressed="false">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7V4h16v3M9 20h6M12 4v16"/></svg>
       <span>Text</span>
@@ -218,6 +224,7 @@
 </div>
 
 <nav id="toolbar" aria-label="Annotation tools" hidden>
+  <button type="button" id="btnAiCheck" class="tool-btn" aria-label="AI image analysis"><strong>AI</strong><span>AI Check</span></button>
   <button type="button" data-t="select" class="tool-btn on" aria-pressed="true">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3l14 9-6.2 1.4L9.5 19.5Z"/></svg>
     <span>Select</span>
@@ -225,10 +232,6 @@
   <button type="button" data-t="circle" class="tool-btn" aria-pressed="false">
     <svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="12" rx="9" ry="7"/></svg>
     <span>Circle</span>
-  </button>
-  <button type="button" data-t="arrow" class="tool-btn" aria-pressed="false">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19L19 5M10 5h9v9"/></svg>
-    <span>Arrow</span>
   </button>
   <button type="button" data-t="note" class="tool-btn" aria-pressed="false">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v12l-4 4H4z"/><path d="M16 20v-4h4"/></svg>
@@ -463,6 +466,35 @@
   </div>
 </div>
 
+<div id="aiSheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="aiTitle" hidden>
+ <div class="sheet-inner ai-inner">
+  <div class="sheet-head"><h2 id="aiTitle">AI authenticity check</h2><button type="button" id="aiClose">Close</button></div>
+  <p class="sheet-desc">AI detection is probabilistic, not proof. A trained classifier is required to analyze images without provenance markers.</p>
+  <label for="aiSource">Source type</label><select id="aiSource"><option value="unknown">Unknown</option><option value="photo">Photo</option><option value="screenshot">Screenshot</option><option value="video">Video frame</option></select>
+  <p id="aiSourceNote" class="sheet-desc">Source unknown. Do not interpret an uncertain result as proof.</p>
+  <button type="button" id="aiInspect">Inspect file evidence locally</button>
+  <p id="aiEvidence" class="ai-output" role="status" aria-live="polite">Not inspected</p>
+  <div class="ai-section"><h3>Video frame analysis</h3>
+   <label class="btn" for="aiVideo">Choose video (optional)<input id="aiVideo" type="file" accept="video/*" class="sr-only"></label>
+   <p id="aiVideoStatus" class="sheet-desc" role="status" aria-live="polite">Choose a local video to extract up to 3 representative frames. Video stays on this device until you approve analysis.</p>
+   <div id="aiFrames" class="ai-frames"></div>
+   <button type="button" id="aiClearVideo">Remove video frames</button>
+  </div>
+  <details class="ai-section" open><summary>Classifier connection</summary>
+   <p class="sheet-desc">Enter a trusted HTTPS endpoint. No classifier is bundled. Images or extracted frames are uploaded only after confirmation. Never enter secret API keys here.</p>
+   <label for="aiEndpoint">HTTPS classifier endpoint</label><input id="aiEndpoint" type="url" placeholder="https://your-service.example/analyze">
+   <button type="button" id="aiRun" class="go">Analyze selected image / frames</button><button type="button" id="aiCancel" hidden>Cancel</button>
+   <p id="aiResult" class="ai-output" role="status" aria-live="polite">No model analysis yet.</p>
+   <div id="aiFrameResults" class="ai-results-list"></div>
+   <button type="button" id="aiHighlight" disabled>Highlight reported regions</button>
+  </details>
+  <div class="ai-section"><h3>Source information</h3><label for="aiSourceUrl">Original source URL (optional)</label>
+   <input id="aiSourceUrl" type="url" placeholder="https://original-source.example/...">
+   <p class="sheet-desc">Record a source link for later verification. This does not verify the URL or reverse-search the image.</p>
+   <button type="button" id="aiReport">Download analysis report (JSON)</button>
+  </div>
+ </div>
+</div>
 <script src="app.js" defer></script>
 </body>
 </html>

@@ -210,7 +210,8 @@
       yes.onclick = () => cleanup(true);
       no.onclick = () => cleanup(false);
       sheet.onkeydown = (e) => {
-        if (e.key === 'Escape') { e.preventDefault(); cleanup(false); }
+        if (e.key === 'Escape') {
+      e.preventDefault(); cleanup(false); }
       };
     });
   }
@@ -3622,6 +3623,7 @@
     const mod = e.metaKey || e.ctrlKey;
 
     if (e.key === 'Escape') {
+      if (!$('aiSheet').hidden) { aiClose(); return; }
       if (!$('importSheet').hidden) { closeImportSheet(); return; }
       if (pickerActive) { closePicker(); return; }
         if (!$('colorSheet').hidden) { closeColorSheet(); return; }
@@ -3709,6 +3711,140 @@
     }
   });
 
+  // AI check: file evidence is not a pixel classifier.
+  let aiAbort = null;
+  const aiClose = () => { aiAbort?.abort(); aiAbort = null; $('aiSheet').hidden = true; };
+  function openAiCheck() { closeMorePanel(); $('aiEvidence').textContent = 'Not inspected'; $('aiResult').textContent = 'No model analysis yet.'; $('aiSheet').hidden = false; }
+  $('btnAiCheck').onclick = openAiCheck;
+  $('btnAiStart').onclick = openAiCheck;
+  $('aiClose').onclick = aiClose;
+  $('aiSource').onchange = () => {
+    const notes = {
+      unknown: 'Source unknown. Do not interpret an uncertain result as proof.',
+      photo: 'Photos may have been edited, filtered, or recompressed.',
+      screenshot: 'Screenshots often remove provenance and may contain multiple mixed sources.',
+      video: 'A captured video frame loses motion and timing evidence. Video compression, overlays and scaling can confuse image classifiers. A single frame cannot establish whether a video was AI-generated; multiple original frames or the source video are preferable.'
+    };
+    $('aiSourceNote').textContent = notes[$('aiSource').value] || notes.unknown;
+  };
+  $('aiInspect').onclick = async () => {
+    if (!imgBlob) { $('aiEvidence').textContent = 'Import an image to inspect its file evidence. Video frames can be analyzed with a classifier.'; return; }
+    $('aiEvidence').textContent = 'Inspecting...';
+    try {
+      const n = Math.min(imgBlob.size, 2097152);
+      const data = new Uint8Array(await imgBlob.slice(0, n).arrayBuffer());
+      const text = new TextDecoder('latin1').decode(data);
+      const signs = [];
+      if (/c2pa|jumbf|content.credentials/i.test(text)) signs.push('possible provenance marker');
+      if (/midjourney|stable.diffusion|dall.e|adobe.firefly|ai.generated/i.test(text)) signs.push('possible AI-related text');
+      $('aiEvidence').textContent = (signs.length ? signs.join(', ') + ' (not authenticated).' : 'No recognizable AI markers found.') + ' Origin undetermined. Absence of markers does not establish human origin. QuickMark may strip original metadata when normalizing an image.' + (imgBlob.size > n ? ' First 2 MB scanned only.' : '');
+    } catch { $('aiEvidence').textContent = 'Inspection failed. Origin undetermined.'; }
+  };
+  $('aiCancel').onclick = () => aiAbort?.abort();
+  // Extended AI workflow. Results are only accepted from a user-configured model.
+  let aiFrames = [], aiFrameResults = [], aiRegions = [], aiLastAnalysis = null;
+  const aiFrameStatus = (s) => { $('aiVideoStatus').textContent = s; };
+  function clearAiFrames() {
+    aiFrames.forEach(f => URL.revokeObjectURL(f.preview));
+    aiFrames = []; aiFrameResults = []; $('aiFrames').replaceChildren();
+    $('aiFrameResults').replaceChildren(); aiFrameStatus('No video frames selected.');
+  }
+  $('aiClearVideo').onclick = clearAiFrames;
+  $('aiVideo').onchange = async (e) => {
+    const file = e.target.files?.[0]; e.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('video/')) return aiFrameStatus('Choose a video file.');
+    if (file.size > 200 * 1024 * 1024) return aiFrameStatus('Video exceeds 200 MB. Choose a smaller file.');
+    clearAiFrames(); aiFrameStatus('Extracting video frames locally...');
+    const video = document.createElement('video');
+    const source = URL.createObjectURL(file);
+    video.preload = 'auto'; video.muted = true; video.playsInline = true;
+    const wait = (event, timeout=12000) => new Promise((resolve,reject) => {
+      const timer = setTimeout(() => { cleanup(); reject(Error('Video decoding timed out')); }, timeout);
+      const done = () => { cleanup(); resolve(); };
+      const fail = () => { cleanup(); reject(Error('Cannot decode video in this browser')); };
+      function cleanup() { clearTimeout(timer); video.removeEventListener(event,done); video.removeEventListener('error',fail); }
+      video.addEventListener(event,done,{once:true}); video.addEventListener('error',fail,{once:true});
+    });
+    try {
+      video.src = source;
+      if (video.readyState < 1) await wait('loadedmetadata');
+      const duration = video.duration;
+      if (!Number.isFinite(duration) || duration <= 0 || !video.videoWidth || !video.videoHeight) throw Error('Video has no readable duration or dimensions');
+      const scale = Math.min(1, 1280 / Math.max(video.videoWidth,video.videoHeight));
+      const canvas = document.createElement('canvas'); canvas.width = Math.max(1,Math.round(video.videoWidth*scale)); canvas.height = Math.max(1,Math.round(video.videoHeight*scale));
+      const g = canvas.getContext('2d'); if (!g) throw Error('Canvas unavailable');
+      const times = [0.2,0.5,0.8].map(x => Math.min(duration-0.001,Math.max(0,duration*x)));
+      for (const t of times) {
+        if (Math.abs(video.currentTime-t)>0.03 || video.readyState<2) { const pending=wait('seeked'); video.currentTime=t; await pending; }
+        g.drawImage(video,0,0,canvas.width,canvas.height);
+        const blob = await new Promise((resolve,reject) => canvas.toBlob(b => b?resolve(b):reject(Error('Frame encoding failed')),'image/png'));
+        const preview = URL.createObjectURL(blob);
+        aiFrames.push({blob,preview,time:t});
+        const item = document.createElement('figure'); const im = document.createElement('img'); im.src=preview; im.alt='Video frame at '+t.toFixed(1)+' seconds';
+        const cap = document.createElement('figcaption'); cap.textContent=t.toFixed(1)+'s'; item.append(im,cap); $('aiFrames').append(item);
+      }
+      $('aiSource').value='video'; $('aiSource').dispatchEvent(new Event('change'));
+      aiFrameStatus('Extracted '+aiFrames.length+' frames locally. Analyze sends these frames only after confirmation.');
+    } catch(err) { clearAiFrames(); aiFrameStatus('Could not extract frames: '+err.message); }
+    finally { video.removeAttribute('src'); video.load(); URL.revokeObjectURL(source); }
+  };
+  // An external service can return optional normalized regions: [{x,y,w,h,score}].
+  // The service's score is not a calibrated probability unless independently validated.
+  function validRegions(value) {
+    if (!Array.isArray(value)) return [];
+    return value.slice(0,30).filter(b => b && [b.x,b.y,b.w,b.h].every(v => typeof v==='number' && Number.isFinite(v)) && b.x>=0 && b.y>=0 && b.w>0 && b.h>0 && b.x+b.w<=1.00001 && b.y+b.h<=1.00001 && (!('score' in b) || (Number.isFinite(b.score) && b.score>=0 && b.score<=1)));
+  }
+  const aiAnalyzeOne = async (endpoint, blob, signal) => {
+    const form = new FormData(); form.append('image',blob,'frame.png');
+    const response = await fetch(endpoint,{method:'POST',body:form,signal,credentials:'omit',referrerPolicy:'no-referrer'});
+    if (!response.ok) throw Error('HTTP '+response.status);
+    const data = await response.json();
+    if (!data || !['ai','human','uncertain'].includes(data.label) || !Number.isFinite(data.score) || data.score<0 || data.score>1) throw Error('Invalid classifier response');
+    return {label:data.label,score:data.score,regions:validRegions(data.regions)};
+  };
+  // Replace basic single-image analysis with a multi-frame-aware handler.
+  $('aiRun').onclick = async () => {
+    let endpoint;
+    try { endpoint = new URL($('aiEndpoint').value.trim()); } catch { $('aiResult').textContent='Enter a valid HTTPS classifier endpoint.'; return; }
+    if (endpoint.protocol!=='https:' || endpoint.username || endpoint.password || endpoint.hash) { $('aiResult').textContent='Use an HTTPS endpoint without credentials or fragments.'; return; }
+    const targets = aiFrames.length ? aiFrames.map(f=>f.blob) : (imgBlob?[imgBlob]:[]);
+    if (!targets.length) { $('aiResult').textContent='Import an image or choose a video.'; return; }
+    const approved = await askConfirm('Upload for AI analysis?', 'Send '+targets.length+' image'+(targets.length===1?'':'s')+' to '+endpoint.origin+'? Only use services you trust.', 'Upload');
+    if (!approved || $('aiSheet').hidden) return;
+    const controller = new AbortController(); aiAbort=controller;
+    $('aiRun').disabled=true; $('aiCancel').hidden=false; $('aiHighlight').disabled=true;
+    aiFrameResults=[]; aiRegions=[]; aiLastAnalysis=null; $('aiFrameResults').replaceChildren();
+    const timeout=setTimeout(()=>controller.abort(),60000);
+    try {
+      for (let i=0;i<targets.length;i++) {
+        $('aiResult').textContent='Analyzing '+(i+1)+' of '+targets.length+'...';
+        const result=await aiAnalyzeOne(endpoint.href,targets[i],controller.signal);
+        aiFrameResults.push(result);
+        const line=document.createElement('p'); line.textContent=(aiFrames.length?'Frame '+(i+1)+' ('+aiFrames[i].time.toFixed(1)+'s)':'Image')+': '+result.label+', service confidence '+Math.round(result.score*100)+'%'+(result.regions.length?', '+result.regions.length+' suggested region(s)':'');
+        $('aiFrameResults').append(line);
+      }
+      const labels=aiFrameResults.map(x=>x.label);
+      const summary=labels.every(x=>x==='ai')?'All analyzed samples flagged AI':labels.every(x=>x==='human')?'All analyzed samples flagged human': 'Mixed or uncertain assessments';
+      $('aiResult').textContent=summary+'. Results are not proof. Scores are not combined into a fabricated overall probability. '+$('aiSourceNote').textContent;
+      if (!aiFrames.length) { aiRegions=aiFrameResults[0].regions; $('aiHighlight').disabled=!aiRegions.length; }
+      aiLastAnalysis={time:new Date().toISOString(),source:$('aiSource').value,modelEndpointOrigin:endpoint.origin,results:aiFrameResults,summary,videoFrameTimes:aiFrames.map(f=>f.time)};
+    } catch(err) { $('aiResult').textContent=controller.signal.aborted?'Canceled or timed out.':'Analysis failed: '+err.message+' (partial frame results are shown, not a complete assessment).'; }
+    finally { clearTimeout(timeout); if(aiAbort===controller) aiAbort=null; $('aiRun').disabled=false; $('aiCancel').hidden=true; }
+  };
+  $('aiHighlight').onclick = () => {
+    if (!imgCanvas || !aiRegions.length || aiFrames.length) return;
+    const before=snap(), frame=session.transform.crop;
+    for (const b of aiRegions) session.objs.push({id:uid(),t:'rect',c:'#ffd60a',th:'thick',x:frame.x+b.x*frame.w,y:frame.y+b.y*frame.h,w:b.w*frame.w,h:b.h*frame.h});
+    commitChange(before); aiClose(); toast('Added '+aiRegions.length+' suggested regions as editable rectangles. These are model suggestions, not verified alterations.');
+  };
+  $('aiReport').onclick = () => {
+    const raw=$('aiSourceUrl').value.trim(); let sourceUrl='';
+    if (raw) { try { const u=new URL(raw); if (!['http:','https:'].includes(u.protocol)) throw Error(); sourceUrl=u.href; } catch { return aiFrameStatus('Enter a valid HTTP(S) source URL or leave it blank.'); } }
+    const report={app:'QuickMark',reportType:'AI analysis (not proof)',createdAt:new Date().toISOString(),sourceType:$('aiSource').value,sourceUrlProvidedByUser:sourceUrl,sourceUrlVerified:false,localEvidence:$('aiEvidence').textContent,analysis:aiLastAnalysis,limitations:['Model results are probabilistic and unverified by QuickMark','Metadata absence is inconclusive','Video frame samples do not authenticate a full video']};
+    const blob=new Blob([JSON.stringify(report,null,2)],{type:'application/json'}), url=URL.createObjectURL(blob);
+    const link=document.createElement('a'); link.href=url; link.download='quickmark-ai-report.json'; document.body.append(link); link.click(); link.remove(); setTimeout(()=>URL.revokeObjectURL(url),30000);
+  };
   // --- Boot ---
   dbReady = openDB().then((d) => (db = d));
   initTabLock();

@@ -1108,3 +1108,9 @@ button svg, .btn svg {
 /* Restore effective touch targets for mobile. */
 #selActions button,.list-item button,.seg button,.sheet-head button,.crop-actions button,.preset-row button,.banner-btn,.link-btn,#zoomPill { min-height:44px; }
 .list-item button,#zoomPill { min-width:44px; }
+
+.ai-output {padding:10px;border-radius:8px;background:var(--bg-soft);overflow-wrap:anywhere;font-size:13px;} #aiSheet details {border-top:1px solid var(--line);padding-top:10px;} #aiSheet summary {padding:10px 0;cursor:pointer;} #aiEndpoint {display:block;width:100%;min-height:44px;padding:8px;font-size:16px;background:var(--bg-soft);color:var(--ink);border:1px solid var(--line);border-radius:8px;} #aiSheet details button {margin:10px 6px 0 0;}
+
+#aiSource {width:100%;min-height:44px;padding:8px;background:var(--bg-soft);color:var(--ink);border:1px solid var(--line);border-radius:8px;font-size:16px;} #aiSheet label {font-size:13px;font-weight:600;}
+
+.ai-inner {max-width:520px;} .ai-inner h3 {font-size:15px;margin:0 0 8px;} .ai-section {border-top:1px solid var(--line);padding-top:12px;} .ai-section summary {font-weight:600;cursor:pointer;} .ai-inner label:not(.btn) {display:block;font-size:13px;font-weight:600;margin:6px 0;} .ai-inner input[type=url] {width:100%;min-height:44px;padding:8px;background:var(--bg-soft);color:var(--ink);border:1px solid var(--line);border-radius:8px;font-size:16px;} .ai-frames {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:8px 0;} .ai-frames figure {margin:0;min-width:0;} .ai-frames img {display:block;width:100%;aspect-ratio:4/3;object-fit:contain;background:var(--bg-soft);border-radius:6px;} .ai-frames figcaption {font-size:12px;text-align:center;} .ai-results-list p {font-size:13px;padding:5px 0;border-bottom:1px solid var(--line);margin:0;}
