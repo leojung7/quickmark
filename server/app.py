@@ -22,13 +22,13 @@ async def analyze(image: UploadFile = File(...)):
     plugin_name = os.getenv("QUICKMARK_MODEL_PLUGIN", "").strip()
     if not plugin_name:
         raise HTTPException(503, "No validated model configured. Set QUICKMARK_MODEL_PLUGIN.")
-    if image.content_type not in ("image/png", "image/jpeg", "image/webp"):
-        raise HTTPException(415, "Only PNG, JPEG and WebP are accepted")
     payload = await image.read(MAX_IMAGE_BYTES + 1)
     if len(payload) > MAX_IMAGE_BYTES:
         raise HTTPException(413, "Image exceeds 25 MB")
     try:
         source = Image.open(io.BytesIO(payload))
+        if source.format not in ("PNG", "JPEG", "WEBP"):
+            raise HTTPException(415, "Only PNG, JPEG and WebP are accepted")
         source.verify()
         source = Image.open(io.BytesIO(payload))
         source.load()
@@ -37,6 +37,9 @@ async def analyze(image: UploadFile = File(...)):
         rgb = source.convert("RGB")
     except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError):
         raise HTTPException(422, "Invalid or unsupported image")
+    # Plugin contract: {label: ai|human|uncertain, score: confidence for label}.
+    # eval_holdout.py expects ai_probability: P(AI); adapters must map
+    # label=ai -> score, label=human -> 1-score, uncertain -> abstain.
     try:
         plugin = importlib.import_module(plugin_name)
         result = plugin.predict(rgb)

@@ -717,15 +717,18 @@
     activeImport = null;
   }
 
-  let pasteAiPending = false;
-  async function importBlob(blob, name, ui, statusEl, sourceInfo = null) {
+  let aiSourceUserSelected = false;
+  let aiSourceSelectionSession = null;
+  let ctxbarExplicit = false;
+  // Reserved for explicit options-bar toggles; never sticky across new image sessions.
+  async function importBlob(blob, name, ui, statusEl, sourceInfo = null, options = {}) {
     cancelActiveUrlLoad();
     const id = ++importReqSeq;
     activeImport = { ui, id };
     ui?.setLoading(true);
     try {
       const ok = await loadImageBlob(blob, name, { statusEl, reqSeq: id, sourceInfo });
-      if (ok && pasteAiPending) { pasteAiPending = false; openAiCheck(); }
+      if (ok && options.openAiOnSuccess) openAiCheck();
       return ok;
     }
     finally { endImport(id); }
@@ -3057,6 +3060,7 @@
     pinch = null;
     if (t !== tool) selId = null;
     tool = t;
+    if (t !== 'select') ctxbarExplicit = false;
     if (t !== 'eraser') eraserCursor = null;
     document.querySelectorAll('[data-t]').forEach((b) => {
       const on = b.dataset.t === t;
@@ -3098,7 +3102,7 @@
     const hasImg = !!imgCanvas;
     $('empty').hidden = hasImg;
     $('toolbar').hidden = !hasImg || cropMode;
-    $('ctxbar').hidden = !hasImg || cropMode;
+    $('ctxbar').hidden = !hasImg || cropMode || !(new Set(['circle','note','text','pen','highlight','rect','line','arrow','redact']).has(tool) || !!getSelected() || ctxbarExplicit);
     $('btnUndo').disabled = !hasImg || !past.length || cropMode;
     $('btnRedo').disabled = !hasImg || !future.length || cropMode;
     $('btnFit').disabled = !hasImg;
@@ -3515,6 +3519,8 @@
     });
 
     btnPaste.onclick = async () => {
+      const openAiOnSuccess = btnPaste.dataset.aiNext === '1';
+      delete btnPaste.dataset.aiNext;
       setImportMsg(pasteStatus, '', '');
       if (!navigator.clipboard || typeof navigator.clipboard.read !== 'function') {
         showPasteBox('Direct Paste Image is not supported here. Use the Paste box below (press and hold → Paste), or choose from Photos / Files.');
@@ -3534,7 +3540,7 @@
           if (imgType) {
             const b = await item.getType(imgType);
             if (seq !== importReqSeq) return;
-            await importBlob(b, 'clipboard.' + (imgType.split('/')[1] || 'png'), ui, statusEl);
+            await importBlob(b, 'clipboard.' + (imgType.split('/')[1] || 'png'), ui, statusEl, null, {openAiOnSuccess});
             return;
           }
         }
@@ -3608,7 +3614,7 @@
     statusEl: $('impUrlStatus')
   });
 
-  $('btnPasteAi').onclick = () => { pasteAiPending = true; $('btnPaste').click(); };
+  $('btnPasteAi').onclick = () => { $('btnPaste').dataset.aiNext = '1'; $('btnPaste').click(); };
   $('emptyVideo').onchange = (e) => chooseVideoForEditor(e);
   $('impVideo').onchange = (e) => chooseVideoForEditor(e);
   function openImportSheet() {
@@ -3756,7 +3762,8 @@
   function openAiCheck() {
     closeMorePanel();
     aiOpenContext = {sessionId: imgCanvas ? session.id : null, transformKey: aiTransformKey()};
-    if (imageSourceInfo.sourceType === 'video') { $('aiSource').value='video'; $('aiSource').dispatchEvent(new Event('change')); }
+    if (aiSourceSelectionSession !== session.id) { aiSourceUserSelected = false; aiSourceSelectionSession = session.id; }
+    if (imageSourceInfo.sourceType === 'video' && !aiSourceUserSelected) { $('aiSource').value='video'; $('aiSource').dispatchEvent(new Event('change')); }
     syncAiHighlight();
     updateAiTarget();
     $('aiRun').disabled = false; $('aiCancel').hidden = true;
@@ -3765,6 +3772,7 @@
   $('btnAiCheck').onclick = openAiCheck;
   $('btnAiStart').onclick = openAiCheck;
   $('aiClose').onclick = aiClose;
+  $('aiSource').addEventListener('input', () => { aiSourceUserSelected = true; aiSourceSelectionSession = session.id; });
   $('aiSource').onchange = () => {
     const notes = {
       unknown: 'Source unknown. Do not interpret an uncertain result as proof.',
@@ -3850,7 +3858,7 @@
     try { endpoint=new URL($('aiVerifyEndpoint').value.trim()); if(endpoint.protocol!=='https:'||endpoint.username||endpoint.password||endpoint.hash) throw Error(); }
     catch { $('aiVerifyStatus').textContent='Enter a trusted HTTPS verifier endpoint.';return; }
     if(!await askConfirm('Send image to C2PA verifier?', 'Upload original image to '+endpoint.origin+' for signature verification?', 'Upload')) return;
-    const epoch=aiEpoch, id=session.id, controller=new AbortController(); aiVerifyAbort=controller;
+    const epoch=aiEpoch, id=session.id, transformAtStart=aiTransformKey(), controller=new AbortController(); aiVerifyAbort=controller;
     const timeout=setTimeout(()=>controller.abort(),30000);
     try {
       const form=new FormData();form.append('image',blob,'original-image');
@@ -3859,15 +3867,15 @@
       const body=await readResponseWithCap(res,256*1024,'application/json');
       const data=JSON.parse(await body.text());
       if(!['verified','invalid','not_found','unknown'].includes(data.status)) throw Error('Unsupported verification response');
-      if(epoch!==aiEpoch || id!==session.id) return;
+      if(epoch!==aiEpoch || id!==session.id || transformAtStart!==aiTransformKey()) return;
       aiEvidenceDetails.c2paStatus=data.status;
       $('aiVerifyStatus').textContent='Verifier returned '+data.status+'. Cryptographic verification is provided by the named external service, not QuickMark.';
-    } catch(e) { if(epoch===aiEpoch) $('aiVerifyStatus').textContent='Verification failed: '+e.message; }
+    } catch(e) { if(epoch===aiEpoch && id===session.id && transformAtStart===aiTransformKey()) $('aiVerifyStatus').textContent='Verification failed: '+e.message; }
     finally {clearTimeout(timeout); if(aiVerifyAbort===controller) aiVerifyAbort=null;}
   };
   $('aiCancel').onclick = () => cancelAiRequest('user');
   // Extended AI workflow. Results are only accepted from a user-configured model.
-  const AI_VIDEO_DEFAULT = 'Choose a local video to extract up to 3 representative frames. Video stays on this device until you approve analysis.';
+  const AI_VIDEO_DEFAULT = 'Choose a local video to extract 3–6 representative frames. Video stays on this device until you approve analysis.';
   let aiFrames = [], aiFrameResults = [], aiRegions = [], aiLastAnalysis = null;
   const aiFrameStatus = (s) => { $('aiVideoStatus').textContent = s; };
   function analysisMatchesCurrentSession() {
@@ -4077,6 +4085,7 @@
     const report={app:'QuickMark',reportType:'AI analysis (not proof)',createdAt:new Date().toISOString(),sourceType:$('aiSource').value,sourceUrlProvidedByUser:sourceUrl,sourceUrlVerified:false,localEvidence:$('aiEvidence').textContent,sessionId:imgCanvas?session.id:null,baseW:imgCanvas?session.baseW:null,baseH:imgCanvas?session.baseH:null,transform:imgCanvas?JSON.parse(JSON.stringify(session.transform)):null,evidenceScannedBytes:aiEvidenceScannedBytes,evidenceTruncated:aiEvidenceTruncated,hasExifCamera:aiEvidenceDetails.hasExifCamera,c2paStatus:aiEvidenceDetails.c2paStatus,metadataHints:aiEvidenceDetails.metadataHints,evidenceSessionId:aiEvidenceDetails.sessionId,sourceInfo:imageSourceInfo,sha256:hashes,originalImportAvailable,analysisMatchesCurrentSession:analysisMatchesCurrentSession(),analysis:aiLastAnalysis,limitations:['Model results are probabilistic and unverified by QuickMark','Metadata absence is inconclusive','Video frame samples do not authenticate a full video']};
     const blob=new Blob([JSON.stringify(report,null,2)],{type:'application/json'}), url=URL.createObjectURL(blob);
     const link=document.createElement('a'); link.href=url; link.download='quickmark-ai-report.json'; document.body.append(link); link.click(); link.remove(); setTimeout(()=>URL.revokeObjectURL(url),30000);
+    $('aiReportStatus').textContent = Object.values(hashes).some(v=>v===null) ? 'Report downloaded; one or more SHA-256 hashes were unavailable.' : 'Report downloaded.';
   };
   // Local video frame picker. Never sends the source video to a server.
   let pickerVideoUrl = null;

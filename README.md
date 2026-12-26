@@ -70,3 +70,11 @@ AI Check is now the leftmost main toolbar action; Arrow moved to More. Source se
 JS syntax and static HTML ID checks are included in the release verification. Browser gesture, clipboard, video codec, actual model/C2PA endpoint, and physical iPhone/iPad/Android tests remain necessary. Existing editing code is retained, but automated static checks do not certify real-device behavior.
 
 - Suggested region rectangles are disabled on rotated, cropped or resized images because model coordinates refer to original pixels. Video source type and frame time persist as optional IndexedDB session metadata.
+
+### Workflow clarifications
+- The options bar is context-sensitive: it appears for drawing tools or a selection, not an idle Select tool. Redact and Eraser hide the color controls unless a non-redacted annotation is selected.
+- Clipboard import only opens AI Check after a successful request; cancelled clipboard prompts do not affect later imports.
+- Video batch mode samples 3–6 frames, not a complete video authenticity assessment.
+- Image uploads to classifier or C2PA verifier require explicit confirmation. C2PA verification is independent of probabilistic detection.
+- Classifier plugin returns `{label: "ai" | "human" | "uncertain", score: 0..1}` where `score` is confidence in the returned label. Evaluation datasets use `ai_probability` (probability of AI), which is **not** interchangeable with `score` for human predictions. An adapter must map AI to `score`, human to `1-score`, and abstain/exclude uncertain cases according to a documented evaluation policy.
+- Missing or generic upload MIME types may be accepted only after Pillow confirms PNG, JPEG, or WebP content.
