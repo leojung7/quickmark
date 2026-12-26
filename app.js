@@ -13,18 +13,20 @@
   const DB_KEY = 'current';
   const LEGACY_DB = 'quickmark';
   const THEME_KEY = 'quickmark_theme';
+  const CUSTOM_COLOR_KEY = 'quickmark_custom_color';
   const TAB_LOCK_KEY = 'quickmark_tab_heartbeat';
   const HIGHLIGHT_ALPHA = 0.35;
 
   const COLORS = ['#e5232b', '#1557d6', '#ffd60a', '#16a34a', '#111827', '#ffffff'];
+  const PRESET_COLOR_SET = new Set(COLORS.map((c) => c.toLowerCase()));
   const MORE_TOOLS = new Set(['text', 'highlight', 'eraser', 'rect', 'arrow', 'line']);
   const THICK_TOOLS = new Set(['circle', 'rect', 'arrow', 'line', 'pen', 'highlight']);
   const TOOL_LABELS = {
+    select: 'Select',
     circle: 'Circle',
     note: 'Note',
     text: 'Text',
     redact: 'Redact',
-    move: 'Move',
     pen: 'Pen',
     highlight: 'Highlight',
     eraser: 'Eraser',
@@ -46,9 +48,18 @@
   let future = [];
   let selId = null;
 
-  let tool = 'circle';
+  let tool = 'select';
   let color = '#e5232b';
+  let customColor = '#ff5500';
+  let customColorTarget = 'main'; // 'main' | 'editor'
+  let customColorDraft = '#ff5500';
   let thickness = 'med'; // 'thin' | 'med' | 'thick'
+
+  // Restore last selected custom color
+  try {
+    const savedCustom = normalizeHex(localStorage.getItem(CUSTOM_COLOR_KEY));
+    if (savedCustom) customColor = savedCustom;
+  } catch {}
 
   let view = { s: 1, x: 0, y: 0 };
   let prevStageW = 0;
@@ -178,6 +189,7 @@
   }
 
   function askConfirm(title, body, okLabel = 'Confirm', danger = false) {
+    closeMorePanel();
     return new Promise((resolve) => {
       const sheet = $('confirmSheet');
       const yes = $('btnConfirmYes');
@@ -719,7 +731,7 @@
     past = [];
     future = [];
     selId = null;
-    setTool('circle');
+    setTool('select');
     closeMorePanel();
     closeAllSheets();
 
@@ -919,10 +931,44 @@
     ];
   }
 
+  function normalizeHex(raw) {
+    if (typeof raw !== 'string') return null;
+    const s = raw.trim().replace(/^#/, '');
+    if (/^[0-9a-f]{3}$/i.test(s)) {
+      return '#' + s[0] + s[0] + s[1] + s[1] + s[2] + s[2].toLowerCase();
+    }
+    if (/^[0-9a-f]{6}$/i.test(s)) {
+      return '#' + s.toLowerCase();
+    }
+    return null;
+  }
+
+  function hexToRgb(hex) {
+    const h = normalizeHex(hex) || '#000000';
+    return {
+      r: parseInt(h.slice(1, 3), 16),
+      g: parseInt(h.slice(3, 5), 16),
+      b: parseInt(h.slice(5, 7), 16)
+    };
+  }
+
+  function rgbToHex(r, g, b) {
+    const h = (n) => clamp(Math.round(Number(n) || 0), 0, 255).toString(16).padStart(2, '0');
+    return '#' + h(r) + h(g) + h(b);
+  }
+
+  function isLightColor(hex) {
+    const { r, g, b } = hexToRgb(hex);
+    const lin = (v) => {
+      const s = v / 255;
+      return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+    };
+    const lum = 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+    return lum > 0.42;
+  }
+
   function contrastInk(hex) {
-    const h = (hex || '').toLowerCase();
-    if (h === '#ffd60a' || h === '#ffffff') return '#111827';
-    return '#ffffff';
+    return isLightColor(hex) ? '#111827' : '#ffffff';
   }
 
   function drawRotatedBaseImage(g) {
@@ -964,6 +1010,16 @@
     }
     const last = points[points.length - 1];
     g.lineTo(last[0], last[1]);
+  }
+
+  function paintAllObjects(g) {
+    // Draw translucent highlighter strokes underneath opaque ink, shapes, notes, and redactions
+    for (const o of session.objs) {
+      if (o.t === 'highlight') paintObject(g, o);
+    }
+    for (const o of session.objs) {
+      if (o.t !== 'highlight') paintObject(g, o);
+    }
   }
 
   function paintObject(g, o) {
@@ -1039,7 +1095,7 @@
       g.fillStyle = o.c;
       roundRect(g, a, b, w, h, rad);
       g.fill();
-      if (o.c.toLowerCase() === '#ffffff') {
+      if (isLightColor(o.c)) {
         g.strokeStyle = 'rgba(17,24,39,0.28)';
         g.lineWidth = Math.max(1.5, o.fs * 0.05);
         g.stroke();
@@ -1055,7 +1111,7 @@
       const ls = wrapLines(o, g);
       g.textBaseline = 'top';
       g.lineWidth = Math.max(3, o.fs * 0.16);
-      g.strokeStyle = o.c.toLowerCase() === '#111827' ? 'rgba(255,255,255,0.92)' : 'rgba(15,23,42,0.82)';
+      g.strokeStyle = isLightColor(o.c) ? 'rgba(15,23,42,0.88)' : 'rgba(255,255,255,0.92)';
       g.fillStyle = o.c;
       ls.forEach((l, i) => {
         const ty = b + o.fs * (0.15 + i * 1.24);
@@ -1171,6 +1227,14 @@
     return null;
   }
 
+  function findAllHits(p, padPx = 14) {
+    const out = [];
+    for (let i = session.objs.length - 1; i >= 0; i--) {
+      if (hitObject(session.objs[i], p, padPx)) out.push(session.objs[i]);
+    }
+    return out;
+  }
+
   // --- Viewport & Coordinate Conversion ---
   function activeFrame() {
     if (cropMode) {
@@ -1271,11 +1335,11 @@
       ctx.rect(f.x, f.y, f.w, f.h);
       ctx.clip();
       drawRotatedBaseImage(ctx);
-      for (const o of session.objs) paintObject(ctx, o);
+      paintAllObjects(ctx);
       ctx.restore();
     } else {
       drawRotatedBaseImage(ctx);
-      for (const o of session.objs) paintObject(ctx, o);
+      paintAllObjects(ctx);
       drawCropOverlay(ctx);
     }
 
@@ -1391,7 +1455,7 @@
     g.scale(out.w / c.w, out.h / c.h);
     g.translate(-c.x, -c.y);
     drawRotatedBaseImage(g);
-    for (const o of session.objs) paintObject(g, o);
+    paintAllObjects(g);
     try {
       return await canvasToPngBlob(off);
     } finally {
@@ -1653,7 +1717,7 @@
     }
     drag = null;
     cropDrag = null;
-    cv.classList.remove('dragging');
+    cv.classList.remove('panning', 'moving-obj');
   }
 
   cv.addEventListener('pointerdown', (e) => {
@@ -1706,7 +1770,7 @@
       return;
     }
 
-    if (tool === 'move') {
+    if (tool === 'select') {
       const sel = getSelected();
       if (sel) {
         const hd = hitHandle(sel, p);
@@ -1715,17 +1779,32 @@
           return;
         }
       }
-      const hit = findTopHit(p, 14);
-      if (hit) {
-        selId = hit.id;
-        drag = { kind: 'move', id: hit.id, start: p, orig: JSON.parse(JSON.stringify(hit)), before, prevSelId };
+      const hits = findAllHits(p, 14);
+      if (hits.length) {
+        const alreadyIdx = hits.findIndex((o) => o.id === selId);
+        // If user taps an already-selected object, drag moves THAT object; if they tap without moving,
+        // finishPointer cycles to the next overlapping object underneath.
+        const target = alreadyIdx >= 0 ? hits[alreadyIdx] : hits[0];
+        selId = target.id;
+        drag = {
+          kind: 'move',
+          id: target.id,
+          start: p,
+          startCp: cp,
+          orig: JSON.parse(JSON.stringify(target)),
+          hits: hits.map((o) => o.id),
+          tappedAlreadySelected: alreadyIdx >= 0,
+          before,
+          prevSelId
+        };
+        cv.classList.add('moving-obj');
         updateUIState();
         draw();
         return;
       }
       selId = null;
       drag = { kind: 'pan', lastCp: cp };
-      cv.classList.add('dragging');
+      cv.classList.add('panning');
       updateUIState();
       draw();
       return;
@@ -1917,7 +1996,7 @@
 
     const d = drag;
     drag = null;
-    cv.classList.remove('dragging');
+    cv.classList.remove('panning', 'moving-obj');
     if (tool === 'eraser' && e.pointerType !== 'mouse') eraserCursor = null;
 
     if (isCancel) {
@@ -1990,7 +2069,22 @@
       return;
     }
 
-    if (d.kind === 'move' || d.kind === 'erase') {
+    if (d.kind === 'move') {
+      // Quick tap on an already-selected overlapping object cycles selection to the object underneath
+      const endCp = canvasPt(e);
+      if (d.tappedAlreadySelected && d.hits && d.hits.length > 1 && d.startCp && Math.hypot(endCp[0] - d.startCp[0], endCp[1] - d.startCp[1]) < 6) {
+        const curIdx = d.hits.indexOf(d.id);
+        const nextId = d.hits[(curIdx + 1) % d.hits.length];
+        selId = nextId;
+        updateUIState();
+        draw();
+        return;
+      }
+      commitChange(d.before);
+      return;
+    }
+
+    if (d.kind === 'erase') {
       commitChange(d.before);
     }
   }
@@ -2042,6 +2136,7 @@
 
   // --- Note / Text Editor Sheet (Mobile keyboard safe) ---
   function openEditor(id, beforeStr, isNew = false) {
+    closeMorePanel();
     const obj = session.objs.find((o) => o.id === id);
     if (!obj) return;
     noteTargetId = id;
@@ -2054,8 +2149,19 @@
       b.classList.toggle('on', b.dataset.ec.toLowerCase() === obj.c.toLowerCase());
     });
     $('editorSheet').hidden = false;
+    syncEditorColorButtons(obj.c);
     syncEditorViewport();
     setTimeout(() => { $('noteInput').focus(); }, 30);
+  }
+
+  function syncEditorColorButtons(activeHex) {
+    const norm = (activeHex || '').toLowerCase();
+    document.querySelectorAll('[data-ec]').forEach((b) => {
+      b.classList.toggle('on', b.dataset.ec.toLowerCase() === norm);
+    });
+    const ecBtn = $('btnEditorCustomColor');
+    ecBtn.style.setProperty('--sw', customColor);
+    ecBtn.classList.toggle('on', !PRESET_COLOR_SET.has(norm));
   }
 
   function closeEditorSheet() {
@@ -2084,11 +2190,132 @@
       if (!obj) return;
       obj.c = b.dataset.ec;
       color = b.dataset.ec;
-      document.querySelectorAll('[data-ec]').forEach((n) => n.classList.toggle('on', n === b));
+      syncEditorColorButtons(obj.c);
       updateUIState();
       draw();
     };
   });
+
+  // --- Custom Color Picker Sheet ---
+  function syncColorSheetPreview(hex) {
+    const norm = normalizeHex(hex) || customColor;
+    customColorDraft = norm;
+    const { r, g, b } = hexToRgb(norm);
+    const pv = $('colorPreview');
+    pv.style.background = norm;
+    pv.style.color = contrastInk(norm);
+    $('colorPreviewHex').textContent = norm.toUpperCase();
+    $('colorPreviewRgb').textContent = `rgb(${r}, ${g}, ${b})`;
+    $('nativeColor').value = norm;
+    $('hexError').hidden = true;
+  }
+
+  function openColorSheet(target = 'main') {
+    closeMorePanel();
+    customColorTarget = target;
+    let seed = customColor;
+    if (target === 'editor') {
+      const obj = session.objs.find((o) => o.id === noteTargetId);
+      if (obj?.c) seed = normalizeHex(obj.c) || customColor;
+    } else {
+      const sel = getSelected();
+      if (sel && sel.t !== 'redact' && sel.c) seed = normalizeHex(sel.c) || customColor;
+      else seed = normalizeHex(color) || customColor;
+    }
+    syncColorSheetPreview(seed);
+    const { r, g, b } = hexToRgb(seed);
+    $('hexInput').value = seed;
+    $('rgbR').value = r;
+    $('rgbG').value = g;
+    $('rgbB').value = b;
+    $('colorSheet').hidden = false;
+  }
+
+  function closeColorSheet() {
+    $('colorSheet').hidden = true;
+    $('hexError').hidden = true;
+  }
+
+  function applyCustomColor() {
+    const norm = normalizeHex($('hexInput').value);
+    if (!norm) {
+      $('hexError').hidden = false;
+      $('hexInput').focus();
+      return;
+    }
+    customColor = norm;
+    try { localStorage.setItem(CUSTOM_COLOR_KEY, customColor); } catch {}
+    color = customColor;
+
+    if (customColorTarget === 'editor') {
+      const obj = session.objs.find((o) => o.id === noteTargetId);
+      if (obj && obj.t !== 'redact') {
+        obj.c = customColor;
+        syncEditorColorButtons(obj.c);
+      }
+      closeColorSheet();
+      updateUIState();
+      draw();
+      return;
+    }
+
+    const sel = getSelected();
+    if (sel && sel.t !== 'redact') {
+      const before = snap();
+      sel.c = customColor;
+      closeColorSheet();
+      commitChange(before);
+    } else {
+      closeColorSheet();
+      updateUIState();
+    }
+  }
+
+  $('btnCustomColor').onclick = () => openColorSheet('main');
+  $('btnEditorCustomColor').onclick = () => openColorSheet('editor');
+  $('btnColorCancel').onclick = closeColorSheet;
+  $('btnColorUseCancel').onclick = closeColorSheet;
+  $('btnColorApply').onclick = applyCustomColor;
+
+  $('nativeColor').oninput = (e) => {
+    const norm = normalizeHex(e.target.value);
+    if (!norm) return;
+    const { r, g, b } = hexToRgb(norm);
+    $('hexInput').value = norm;
+    $('rgbR').value = r;
+    $('rgbG').value = g;
+    $('rgbB').value = b;
+    syncColorSheetPreview(norm);
+  };
+
+  $('hexInput').oninput = (e) => {
+    const norm = normalizeHex(e.target.value);
+    if (!norm) {
+      $('hexError').hidden = e.target.value.trim().length < 4;
+      return;
+    }
+    const { r, g, b } = hexToRgb(norm);
+    $('rgbR').value = r;
+    $('rgbG').value = g;
+    $('rgbB').value = b;
+    syncColorSheetPreview(norm);
+  };
+
+  $('hexInput').onkeydown = (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); applyCustomColor(); }
+  };
+
+  const onRgbInput = () => {
+    const r = clamp(Number($('rgbR').value) || 0, 0, 255);
+    const g = clamp(Number($('rgbG').value) || 0, 0, 255);
+    const b = clamp(Number($('rgbB').value) || 0, 0, 255);
+    const hex = rgbToHex(r, g, b);
+    $('hexInput').value = hex;
+    syncColorSheetPreview(hex);
+  };
+  $('rgbR').oninput = onRgbInput;
+  $('rgbG').oninput = onRgbInput;
+  $('rgbB').oninput = onRgbInput;
 
   $('btnEditorDone').onclick = () => {
     const obj = session.objs.find((o) => o.id === noteTargetId);
@@ -2378,9 +2605,10 @@
 
   // --- UI State Sync ---
   function setTool(t) {
+    if (t === 'move') t = 'select';
+    if (t !== tool) selId = null;
     tool = t;
-    if (t !== 'move') eraserCursor = null;
-    if (t === 'eraser') selId = null;
+    if (t !== 'eraser') eraserCursor = null;
     document.querySelectorAll('[data-t]').forEach((b) => {
       const on = b.dataset.t === t;
       b.classList.toggle('on', on);
@@ -2389,7 +2617,9 @@
     const inMore = MORE_TOOLS.has(t);
     $('btnMore').classList.toggle('on', inMore);
     $('moreLbl').textContent = inMore ? TOOL_LABELS[t] : 'More';
-    cv.classList.toggle('move-mode', t === 'move');
+    $('btnMore').setAttribute('aria-label', inMore ? `More tools (${TOOL_LABELS[t]} active)` : 'More tools');
+    cv.classList.toggle('select-mode', t === 'select');
+    cv.classList.remove('panning', 'moving-obj');
     updateUIState();
     draw();
   }
@@ -2404,6 +2634,7 @@
     $('resizeSheet').hidden = true;
     closeExportSheet();
     $('listSheet').hidden = true;
+    $('colorSheet').hidden = true;
     $('confirmSheet').hidden = true;
   }
 
@@ -2423,11 +2654,17 @@
     $('btnEditText').hidden = !(sel && (sel.t === 'note' || sel.t === 'text'));
 
     const activeColor = (sel && sel.t !== 'redact') ? sel.c : color;
+    const activeNorm = (activeColor || '').toLowerCase();
     const hideColor = tool === 'redact' && !sel || tool === 'eraser' && !sel || sel?.t === 'redact';
     $('colorGroup').hidden = hideColor;
     document.querySelectorAll('[data-c]').forEach((b) => {
-      b.setAttribute('aria-pressed', String(b.dataset.c.toLowerCase() === (activeColor || '').toLowerCase()));
+      b.setAttribute('aria-pressed', String(b.dataset.c.toLowerCase() === activeNorm));
     });
+    const ccBtn = $('btnCustomColor');
+    ccBtn.style.setProperty('--sw', customColor);
+    const isCustomActive = !PRESET_COLOR_SET.has(activeNorm);
+    ccBtn.setAttribute('aria-pressed', String(isCustomActive));
+    ccBtn.setAttribute('aria-label', isCustomActive ? `Custom color (${activeNorm.toUpperCase()} active)` : `Custom color (${customColor.toUpperCase()})`);
 
     const activeThick = (sel && THICK_TOOLS.has(sel.t)) ? sel.th : thickness;
     const showThick = (sel && THICK_TOOLS.has(sel.t)) || (!sel && THICK_TOOLS.has(tool));
@@ -2446,8 +2683,11 @@
     } else if (tool === 'eraser') {
       hint.textContent = 'Drag or tap marks to remove';
       hint.hidden = false;
-    } else if (tool === 'move' && !sel) {
-      hint.textContent = 'Drag image to pan, tap mark to edit';
+    } else if (tool === 'select' && !sel) {
+      hint.textContent = 'Tap mark to select & edit; drag canvas to pan';
+      hint.hidden = false;
+    } else if (tool === 'select' && sel) {
+      hint.textContent = 'Drag mark to move · Drag corners to resize';
       hint.hidden = false;
     } else {
       hint.hidden = true;
@@ -2480,6 +2720,14 @@
     $('morePanel').hidden = !opening;
     $('btnMore').setAttribute('aria-expanded', String(opening));
   };
+
+  // Close More menu when tapping or clicking anywhere outside it (touch & mouse)
+  document.addEventListener('pointerdown', (e) => {
+    const panel = $('morePanel');
+    if (panel.hidden) return;
+    if (panel.contains(e.target) || $('btnMore').contains(e.target)) return;
+    closeMorePanel();
+  }, true);
 
   document.querySelectorAll('[data-c]').forEach((b) => {
     b.onclick = () => {
@@ -2538,8 +2786,8 @@
   $('btnCropCancel').onclick = () => exitCropMode(false);
   $('btnCropApply').onclick = () => exitCropMode(true);
 
-  $('btnRotCCW').onclick = () => { closeMorePanel(); rotateImage(-1); };
-  $('btnRotCW').onclick = () => { closeMorePanel(); rotateImage(1); };
+  $('btnRotCCW').onclick = () => { rotateImage(-1); };
+  $('btnRotCW').onclick = () => { rotateImage(1); };
 
   $('btnResize').onclick = openResizeSheet;
   $('btnResizeCancel').onclick = () => { $('resizeSheet').hidden = true; };
@@ -2732,6 +2980,7 @@
     const mod = e.metaKey || e.ctrlKey;
 
     if (e.key === 'Escape') {
+      if (!$('colorSheet').hidden) { closeColorSheet(); return; }
       if (!$('editorSheet').hidden) { $('btnEditorCancel').click(); return; }
       if (!$('exportSheet').hidden) { closeExportSheet(); return; }
       if (!$('resizeSheet').hidden) { $('resizeSheet').hidden = true; return; }

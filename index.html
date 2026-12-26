@@ -166,6 +166,9 @@
       <button type="button" class="swatch" data-c="#16a34a" style="--sw:#16a34a" aria-label="Green" aria-pressed="false"></button>
       <button type="button" class="swatch" data-c="#111827" style="--sw:#111827" aria-label="Black" aria-pressed="false"></button>
       <button type="button" class="swatch" data-c="#ffffff" style="--sw:#ffffff" aria-label="White" aria-pressed="false"></button>
+      <button type="button" id="btnCustomColor" class="swatch swatch-custom" style="--sw:#ff5500" aria-label="Custom color" aria-pressed="false" title="Custom RGB / HEX color">
+        <span class="swatch-custom-dot" aria-hidden="true"></span>
+      </button>
     </div>
 
     <div id="thickGroup" class="ctx-group seg" role="group" aria-label="Line thickness">
@@ -184,7 +187,11 @@
 </div>
 
 <nav id="toolbar" aria-label="Annotation tools" hidden>
-  <button type="button" data-t="circle" class="tool-btn on" aria-pressed="true">
+  <button type="button" data-t="select" class="tool-btn on" aria-pressed="true">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3l14 9-6.2 1.4L9.5 19.5Z"/></svg>
+    <span>Select</span>
+  </button>
+  <button type="button" data-t="circle" class="tool-btn" aria-pressed="false">
     <svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="12" rx="9" ry="7"/></svg>
     <span>Circle</span>
   </button>
@@ -196,15 +203,11 @@
     <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="1" fill="currentColor" stroke="none"/></svg>
     <span>Redact</span>
   </button>
-  <button type="button" data-t="move" class="tool-btn" aria-pressed="false">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l-3 3 3 3M9 5l3-3 3 3M15 19l-3 3-3-3M19 9l3 3-3 3M2 12h20M12 2v20"/></svg>
-    <span>Move</span>
-  </button>
   <button type="button" data-t="pen" class="tool-btn" aria-pressed="false">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
     <span>Pen</span>
   </button>
-  <button type="button" id="btnMore" class="tool-btn" aria-expanded="false" aria-controls="morePanel">
+  <button type="button" id="btnMore" class="tool-btn" aria-label="More tools" aria-expanded="false" aria-controls="morePanel">
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.5" fill="currentColor"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><circle cx="19" cy="12" r="1.5" fill="currentColor"/></svg>
     <span id="moreLbl">More</span>
   </button>
@@ -227,6 +230,9 @@
       <button type="button" class="swatch" data-ec="#16a34a" style="--sw:#16a34a" aria-label="Green"></button>
       <button type="button" class="swatch" data-ec="#111827" style="--sw:#111827" aria-label="Black"></button>
       <button type="button" class="swatch" data-ec="#ffffff" style="--sw:#ffffff" aria-label="White"></button>
+      <button type="button" id="btnEditorCustomColor" class="swatch swatch-custom" style="--sw:#ff5500" aria-label="Custom color" title="Custom RGB / HEX color">
+        <span class="swatch-custom-dot" aria-hidden="true"></span>
+      </button>
     </div>
     <div class="sheet-actions">
       <button type="button" id="btnEditorDelete" class="danger-btn">Delete</button>
@@ -302,6 +308,52 @@
       <button type="button" id="btnListClose">Close</button>
     </div>
     <div id="listBody" class="list-body"></div>
+  </div>
+</div>
+
+<!-- Custom Color Picker Sheet -->
+<div id="colorSheet" class="sheet color-sheet" role="dialog" aria-modal="true" aria-labelledby="colorTitle" hidden>
+  <div class="sheet-inner color-inner">
+    <div class="sheet-head">
+      <h2 id="colorTitle">Custom color</h2>
+      <button type="button" id="btnColorCancel">Cancel</button>
+    </div>
+
+    <div id="colorPreview" class="color-preview">
+      <span id="colorPreviewHex">#FF5500</span>
+      <span id="colorPreviewRgb">rgb(255, 85, 0)</span>
+    </div>
+
+    <label class="native-color-row" for="nativeColor">
+      <input id="nativeColor" type="color" value="#ff5500" aria-label="Native color picker">
+      <span>Pick with color wheel</span>
+    </label>
+
+    <div class="color-field">
+      <label for="hexInput">HEX code</label>
+      <input id="hexInput" type="text" maxlength="7" value="#ff5500" placeholder="#FF5500" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="hexError">
+      <p id="hexError" class="field-error" role="alert" hidden>Enter a valid 3- or 6-digit HEX code (e.g. #FF5500).</p>
+    </div>
+
+    <div class="rgb-grid" role="group" aria-label="RGB values">
+      <label>
+        <span>R</span>
+        <input id="rgbR" type="number" inputmode="numeric" min="0" max="255" value="255">
+      </label>
+      <label>
+        <span>G</span>
+        <input id="rgbG" type="number" inputmode="numeric" min="0" max="255" value="85">
+      </label>
+      <label>
+        <span>B</span>
+        <input id="rgbB" type="number" inputmode="numeric" min="0" max="255" value="0">
+      </label>
+    </div>
+
+    <div class="sheet-actions">
+      <button type="button" id="btnColorUseCancel">Cancel</button>
+      <button type="button" id="btnColorApply" class="go">Apply Color</button>
+    </div>
   </div>
 </div>
 
