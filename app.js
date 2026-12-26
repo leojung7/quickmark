@@ -1765,17 +1765,6 @@
   cv.addEventListener('touchstart', (e) => {
     if (!imgCanvas) return;
     e.preventDefault();
-    // Ground-truth check from iOS: if only 1 finger is physically on the glass, clear any ghost touch IDs
-    if (e.touches && e.touches.length === 1 && pts.size > 0) {
-      for (const [id, meta] of [...ptrMeta.entries()]) {
-        if (meta.type === 'touch') {
-          pts.delete(id);
-          ptrMeta.delete(id);
-        }
-      }
-      if (pts.size < 2) pinch = null;
-      logPtr('touchstart:purge');
-    }
   }, { passive: false });
 
   cv.addEventListener('touchmove', (e) => {
@@ -1820,11 +1809,14 @@
     // premature lostpointercapture on <canvas>, which killed active Move drags. Instead we
     // track pointermove/pointerup/pointercancel directly on window so drags survive anywhere.
     const cp = canvasPt(e);
-    if (e.isPrimary && e.pointerType !== 'touch') {
+    // A new primary pointer means no other of its type is still down, so anything left over is stale
+    if (e.isPrimary) {
       for (const [id, meta] of [...ptrMeta.entries()]) {
         if (meta.type === e.pointerType && id !== e.pointerId) {
           pts.delete(id);
           ptrMeta.delete(id);
+          pinch = null;
+          if (drag) cancelActiveDrag();
         }
       }
     }
