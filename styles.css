@@ -238,6 +238,10 @@ button svg, .btn svg {
   min-height: 0;
   overflow: hidden;
   background: var(--bg);
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
 }
 
 #c {
@@ -247,6 +251,10 @@ button svg, .btn svg {
   height: 100%;
   display: block;
   touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-user-drag: none;
   cursor: crosshair;
 }
 

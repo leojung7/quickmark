@@ -245,12 +245,15 @@
 
   // --- Multi-Tab Protection ---
   function initTabLock() {
+    let peerSeen = false; // true once a live tab has actually answered
     if (typeof BroadcastChannel !== 'undefined') {
       try {
         tabChannel = new BroadcastChannel('quickmark-tab-lock');
         tabChannel.onmessage = (ev) => {
           const d = ev.data;
           if (!d || d.tabId === tabId) return;
+          if (d.type === 'alive' || d.type === 'claim') peerSeen = true;
+          if (d.type === 'bye') peerSeen = false;
           if (d.type === 'hello' && !isSecondaryTab) {
             tabChannel.postMessage({ type: 'alive', tabId });
           } else if (d.type === 'alive' && !hasActiveEdit) {
@@ -275,6 +278,13 @@
         }
       }
       const beat = () => {
+        // A tab killed by the phone leaves a heartbeat behind; release the lock once it goes stale
+        if (isSecondaryTab && !peerSeen) {
+          try {
+            const hb = JSON.parse(localStorage.getItem(TAB_LOCK_KEY) || 'null');
+            if (!hb || Date.now() - hb.ts >= 8000) setSecondaryTab(false);
+          } catch {}
+        }
         if (!isSecondaryTab) {
           try { localStorage.setItem(TAB_LOCK_KEY, JSON.stringify({ tabId, ts: Date.now() })); } catch {}
         }
@@ -506,9 +516,8 @@
       if (migratedLegacy) scheduleSave(true);
       toast('Restored your previous session.', 2800);
     } catch {
-      // Corrupt saved image blob; clear so user isn't stuck on broken recovery
-      clearDB();
-      toast('Could not restore the previous saved image.', 4000);
+      // Keep the saved copy: decoding can fail temporarily (e.g. low memory)
+      toast('Could not restore your saved image. Reload to try again.', 5000);
     }
   }
 
@@ -1266,12 +1275,17 @@
     if (!imgCanvas) return;
     const W = cv.clientWidth;
     const H = cv.clientHeight;
+    if (W <= 0 || H <= 0) return;
     const f = activeFrame();
     const imgW = f.w * view.s;
     const imgH = f.h * view.s;
     const keep = 48;
-    view.x = clamp(view.x, keep - imgW, W - keep);
-    view.y = clamp(view.y, keep - imgH, H - keep);
+    const minX = Math.min(keep - imgW, W - keep);
+    const maxX = Math.max(keep - imgW, W - keep);
+    const minY = Math.min(keep - imgH, H - keep);
+    const maxY = Math.max(keep - imgH, H - keep);
+    view.x = clamp(view.x, minX, maxX);
+    view.y = clamp(view.y, minY, maxY);
   }
 
   function canvasPt(e) {
@@ -1721,18 +1735,108 @@
     cv.classList.remove('panning', 'moving-obj');
   }
 
+  // Optional iOS diagnostic overlay (?debug=1 in URL only — hidden in normal use)
+  const DEBUG_PTR = (() => {
+    try { return new URLSearchParams(location.search).has('debug'); } catch { return false; }
+  })();
+  let debugHud = null;
+  function logPtr(evName, detail = '') {
+    if (!DEBUG_PTR) return;
+    if (!debugHud) {
+      debugHud = document.createElement('div');
+      debugHud.style.cssText = 'position:fixed;left:8px;top:62px;z-index:50;padding:4px 8px;border-radius:6px;background:rgba(0,0,0,.78);color:#fff;font:11px/1.3 ui-monospace,monospace;pointer-events:none;max-width:92vw;white-space:pre-wrap';
+      document.body.appendChild(debugHud);
+    }
+    debugHud.textContent = `${evName} t=${tool} pts=${pts.size} d=${drag?.kind || '-'} v=(${Math.round(view.x)},${Math.round(view.y)},${view.s.toFixed(2)}) ${detail}`;
+  }
+
+  function resetPointers() {
+    pts.clear();
+    ptrMeta.clear();
+    pinch = null;
+    if (drag) cancelActiveDrag();
+  }
+
+  // Track pointer types so ghost touch IDs left behind by iOS WebKit interruptions can be purged safely
+  const ptrMeta = new Map();
+
+  // Gold-standard iOS Safari guard: non-passive touchstart/touchmove prevent Safari from hijacking
+  // single-finger drags as rubber-band scroll/bounce and firing premature pointercancel.
+  cv.addEventListener('touchstart', (e) => {
+    if (!imgCanvas) return;
+    e.preventDefault();
+    // Ground-truth check from iOS: if only 1 finger is physically on the glass, clear any ghost touch IDs
+    if (e.touches && e.touches.length === 1 && pts.size > 0) {
+      for (const [id, meta] of [...ptrMeta.entries()]) {
+        if (meta.type === 'touch') {
+          pts.delete(id);
+          ptrMeta.delete(id);
+        }
+      }
+      if (pts.size < 2) pinch = null;
+      logPtr('touchstart:purge');
+    }
+  }, { passive: false });
+
+  cv.addEventListener('touchmove', (e) => {
+    if (!imgCanvas) return;
+    e.preventDefault();
+  }, { passive: false });
+
+  cv.addEventListener('touchend', (e) => {
+    if (e.touches && e.touches.length === 0) {
+      // After current event turn settles, purge any stranded touch pointers Safari failed to end
+      setTimeout(() => {
+        for (const [id, meta] of [...ptrMeta.entries()]) {
+          if (meta.type === 'touch') {
+            pts.delete(id);
+            ptrMeta.delete(id);
+          }
+        }
+        if (pts.size < 2) pinch = null;
+      }, 0);
+    }
+  }, { passive: true });
+
+  cv.addEventListener('touchcancel', (e) => {
+    if (e.touches && e.touches.length === 0) {
+      setTimeout(() => {
+        for (const [id, meta] of [...ptrMeta.entries()]) {
+          if (meta.type === 'touch') {
+            pts.delete(id);
+            ptrMeta.delete(id);
+          }
+        }
+        if (pts.size < 2) pinch = null;
+      }, 0);
+    }
+  }, { passive: true });
+
   cv.addEventListener('pointerdown', (e) => {
     if (!imgCanvas) return;
     if (e.button !== undefined && e.pointerType === 'mouse' && e.button !== 0) return;
     e.preventDefault();
-    try { cv.setPointerCapture(e.pointerId); } catch {}
+    // NOTE: Do NOT call cv.setPointerCapture() here on touch — iOS Safari frequently fires
+    // premature lostpointercapture on <canvas>, which killed active Move drags. Instead we
+    // track pointermove/pointerup/pointercancel directly on window so drags survive anywhere.
     const cp = canvasPt(e);
+    if (e.isPrimary && e.pointerType !== 'touch') {
+      for (const [id, meta] of [...ptrMeta.entries()]) {
+        if (meta.type === e.pointerType && id !== e.pointerId) {
+          pts.delete(id);
+          ptrMeta.delete(id);
+        }
+      }
+    }
     pts.set(e.pointerId, cp);
+    ptrMeta.set(e.pointerId, { type: e.pointerType || 'touch' });
+    logPtr('pdown', `id=${e.pointerId} ${e.pointerType}`);
 
-    // Late second finger cancels stroke and transitions smoothly to pinch/pan
+    // Late second finger cancels stroke/drag and transitions smoothly to pinch/pan
     if (pts.size === 2) {
       cancelActiveDrag();
       pinch = twoPointers();
+      logPtr('pinch:start');
       draw();
       return;
     }
@@ -1863,10 +1967,10 @@
     draw();
   });
 
-  cv.addEventListener('pointermove', (e) => {
+  window.addEventListener('pointermove', (e) => {
     if (!imgCanvas) return;
     if (!pts.has(e.pointerId)) {
-      if (tool === 'eraser' && e.pointerType === 'mouse') {
+      if (tool === 'eraser' && e.pointerType === 'mouse' && e.target === cv) {
         eraserCursor = toRot(canvasPt(e));
         draw();
       }
@@ -1936,6 +2040,7 @@
       drag.lastCp = cp;
       isFitted = false;
       clampView();
+      logPtr('pan', `id=${e.pointerId}`);
       draw();
       return;
     }
@@ -1988,12 +2093,14 @@
       applyCornerResize(m, drag.orig, drag.handle, p);
       draw();
     }
-  });
+  }, { passive: false });
 
   function finishPointer(e, isCancel) {
-    try { cv.releasePointerCapture(e.pointerId); } catch {}
     pts.delete(e.pointerId);
+    ptrMeta.delete(e.pointerId);
     if (pts.size < 2) pinch = null;
+    if (!pts.size) requestAnimationFrame(onStageResize);
+    logPtr(isCancel ? 'pcancel' : 'pup', `id=${e.pointerId}`);
 
     if (cropDrag) {
       cropDrag = null;
@@ -2007,6 +2114,10 @@
     if (tool === 'eraser' && e.pointerType !== 'mouse') eraserCursor = null;
 
     if (isCancel) {
+      if (d.kind === 'pan') {
+        // Keep the current pan position on cancel rather than snapping backwards unexpectedly
+        return;
+      }
       if (d.before) {
         restoreSnap(d.before);
         selId = d.prevSelId ?? null;
@@ -2096,10 +2207,15 @@
     }
   }
 
-  cv.addEventListener('pointerup', (e) => finishPointer(e, false));
-  cv.addEventListener('pointercancel', (e) => finishPointer(e, true));
-  cv.addEventListener('lostpointercapture', (e) => {
-    if (pts.has(e.pointerId)) finishPointer(e, true);
+  window.addEventListener('pointerup', (e) => {
+    if (pts.has(e.pointerId) || drag || cropDrag) finishPointer(e, false);
+  });
+  window.addEventListener('pointercancel', (e) => {
+    if (pts.has(e.pointerId) || drag || cropDrag) finishPointer(e, true);
+  });
+  window.addEventListener('blur', resetPointers);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') resetPointers();
   });
 
   // Mouse wheel / Trackpad zoom
@@ -2122,11 +2238,17 @@
 
   // Preserve manual zoom & anchor center across viewport / mobile URL bar / keyboard resizes;
   // auto-refit only when user was already at Fit to Screen.
-  new ResizeObserver(() => {
+  function onStageResize() {
     if (!imgCanvas) return;
     const W = cv.clientWidth;
     const H = cv.clientHeight;
     if (W <= 0 || H <= 0) return;
+    // While a finger is down, leave the view alone so the image doesn't move under it
+    // (selecting an object makes the bottom bar taller). Catch up when the gesture ends.
+    if (pts.size) {
+      draw();
+      return;
+    }
     if (prevStageW <= 0 || prevStageH <= 0 || isFitted) {
       fit();
     } else if (Math.abs(W - prevStageW) > 0.5 || Math.abs(H - prevStageH) > 0.5) {
@@ -2139,7 +2261,8 @@
       clampView();
     }
     draw();
-  }).observe(stage);
+  }
+  new ResizeObserver(onStageResize).observe(stage);
 
   // --- Note / Text Editor Sheet (Mobile keyboard safe) ---
   function openEditor(id, beforeStr, isNew = false) {
@@ -2614,6 +2737,9 @@
   function setTool(t) {
     // Safely cancel any unfinished gesture without resetting zoom/pan or completed annotations
     if (drag || cropDrag) cancelActiveDrag();
+    pts.clear();
+    ptrMeta.clear();
+    pinch = null;
     if (t !== tool) selId = null;
     tool = t;
     if (t !== 'eraser') eraserCursor = null;
