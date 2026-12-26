@@ -259,19 +259,15 @@ button svg, .btn svg {
 }
 
 #c.select-mode {
-  cursor: default;
+  cursor: grab;
+}
+
+#c.select-mode.panning {
+  cursor: grabbing;
 }
 
 #c.select-mode.moving-obj {
   cursor: move;
-}
-
-#c.move-mode {
-  cursor: grab;
-}
-
-#c.move-mode.panning {
-  cursor: grabbing;
 }
 
 #zoomPill {

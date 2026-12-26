@@ -16,9 +16,10 @@ No backend, no accounts, no analytics, and no automatic uploads. All image proce
 ## Features
 
 - **Import:** Clipboard paste, Photos picker, Files picker, drag-and-drop (desktop), and validated `https://` image links (with CORS/timeout/size guards). Supports PNG, JPEG, WebP, and HEIC where supported by the browser (with a helpful error otherwise).
-- **Drawing & annotation tools:** Circle/Ellipse, Sticky Note, Independent Text Label, Solid Black Redaction, Pen, Highlighter (~35% opacity), Annotation Eraser, Rectangle, Arrow, Straight Line, and Move/Select mode.
-- **Line thickness presets:** Thin, Med, Thick (existing marks keep their own thickness).
-- **Object editing:** Tap/select, drag to move, touch-friendly corner/endpoint resize handles, color change, text editing, accessible annotations list, and delete.
+- **Main toolbar:** `Select | Circle | Arrow | Note | Pen | More` (`Select` is the default tool after import).
+- **Combined Select tool:** Tap annotations to select (border + touch-friendly resize handles), drag an object body to move it, drag handles to resize it, tap empty canvas to deselect, drag empty canvas to pan, and tap already-selected overlapping objects to cycle selection underneath. Two-finger pinch zooms and two-finger drag pans anywhere.
+- **More menu:** `Text`, `Highlight` (35% fixed opacity, layered under opaque marks), `Eraser`, `Redact` (solid black, opaque), `Rectangle`, `Line`, `Crop`, `Rotate` (expandable 90° Left / Right), `Resize`, `List`, and `Theme`.
+- **Colors & thickness:** 6 preset colors plus a custom RGB / HEX color picker (native `<input type="color">` + manual HEX/RGB inputs, persisted locally, automatic luminance contrast), and `Thin` / `Med` / `Thick` presets. Redaction is permanently black. No transparency slider.
 - **Image transforms:** Reversible crop (8 touch handles + move), 90° CW/CCW rotation, and output resize (aspect ratio locked by default, presets included).
 - **Undo / Redo:** Covers drawing, shapes, notes, text, movement, resizing, deletion, crop, rotation, and image resize.
 - **Gestures & viewport:** One finger draws/edits, two fingers pinch-zoom and pan, late second finger cancels active stroke cleanly, `pointercancel`/`lostpointercapture` roll back safely, zoom preserved across mobile browser bar/keyboard resizes, Fit to Screen button.

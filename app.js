@@ -19,11 +19,10 @@
 
   const COLORS = ['#e5232b', '#1557d6', '#ffd60a', '#16a34a', '#111827', '#ffffff'];
   const PRESET_COLOR_SET = new Set(COLORS.map((c) => c.toLowerCase()));
-  const MORE_TOOLS = new Set(['text', 'highlight', 'eraser', 'redact', 'rect', 'arrow', 'line']);
+  const MORE_TOOLS = new Set(['text', 'highlight', 'eraser', 'redact', 'rect', 'line']);
   const THICK_TOOLS = new Set(['circle', 'rect', 'arrow', 'line', 'pen', 'highlight']);
   const TOOL_LABELS = {
     select: 'Select',
-    move: 'Move',
     circle: 'Circle',
     note: 'Note',
     text: 'Text',
@@ -1772,35 +1771,6 @@
     e.preventDefault();
   }, { passive: false });
 
-  cv.addEventListener('touchend', (e) => {
-    if (e.touches && e.touches.length === 0) {
-      // After current event turn settles, purge any stranded touch pointers Safari failed to end
-      setTimeout(() => {
-        for (const [id, meta] of [...ptrMeta.entries()]) {
-          if (meta.type === 'touch') {
-            pts.delete(id);
-            ptrMeta.delete(id);
-          }
-        }
-        if (pts.size < 2) pinch = null;
-      }, 0);
-    }
-  }, { passive: true });
-
-  cv.addEventListener('touchcancel', (e) => {
-    if (e.touches && e.touches.length === 0) {
-      setTimeout(() => {
-        for (const [id, meta] of [...ptrMeta.entries()]) {
-          if (meta.type === 'touch') {
-            pts.delete(id);
-            ptrMeta.delete(id);
-          }
-        }
-        if (pts.size < 2) pinch = null;
-      }, 0);
-    }
-  }, { passive: true });
-
   cv.addEventListener('pointerdown', (e) => {
     if (!imgCanvas) return;
     if (e.button !== undefined && e.pointerType === 'mouse' && e.button !== 0) return;
@@ -1867,13 +1837,10 @@
       return;
     }
 
-    // Dedicated Move tool: pan the entire image only; never select, move, resize, or draw
-    if (tool === 'move') {
-      drag = { kind: 'pan', lastCp: cp };
-      cv.classList.add('panning');
-      return;
-    }
-
+    // Combined Select tool:
+    // - Resize handle drag resizes only the selected annotation
+    // - Annotation body drag moves only that annotation (tap cycles overlapping objects)
+    // - Empty canvas tap deselects; empty canvas drag pans the entire image
     if (tool === 'select') {
       const sel = getSelected();
       if (sel) {
@@ -1906,8 +1873,9 @@
         draw();
         return;
       }
-      // Empty canvas in Select mode: deselect ONLY (never pan — Move handles panning)
       selId = null;
+      drag = { kind: 'pan', lastCp: cp };
+      cv.classList.add('panning');
       updateUIState();
       draw();
       return;
@@ -2745,7 +2713,6 @@
     $('moreLbl').textContent = inMore ? TOOL_LABELS[t] : 'More';
     $('btnMore').setAttribute('aria-label', inMore ? `More tools (${TOOL_LABELS[t]} active)` : 'More tools');
     cv.classList.toggle('select-mode', t === 'select');
-    cv.classList.toggle('move-mode', t === 'move');
     cv.classList.remove('panning', 'moving-obj');
     updateUIState();
     draw();
@@ -2785,7 +2752,7 @@
 
     const activeColor = (sel && sel.t !== 'redact') ? sel.c : color;
     const activeNorm = (activeColor || '').toLowerCase();
-    const hideColor = tool === 'move' || (tool === 'redact' && !sel) || (tool === 'eraser' && !sel) || sel?.t === 'redact';
+    const hideColor = (tool === 'redact' && !sel) || (tool === 'eraser' && !sel) || sel?.t === 'redact';
     $('colorGroup').hidden = hideColor;
     document.querySelectorAll('[data-c]').forEach((b) => {
       b.setAttribute('aria-pressed', String(b.dataset.c.toLowerCase() === activeNorm));
@@ -2813,11 +2780,8 @@
     } else if (tool === 'eraser') {
       hint.textContent = 'Drag or tap marks to remove';
       hint.hidden = false;
-    } else if (tool === 'move') {
-      hint.textContent = 'Drag to pan · Pinch to zoom';
-      hint.hidden = false;
     } else if (tool === 'select' && !sel) {
-      hint.textContent = 'Tap mark to select & edit';
+      hint.textContent = 'Tap mark to edit · Drag empty area to pan';
       hint.hidden = false;
     } else if (tool === 'select' && sel) {
       hint.textContent = 'Drag mark to move · Drag corners to resize';
