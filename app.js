@@ -104,18 +104,8 @@
   let noteIsNew = false;
   let noteTargetId = null;
 
-  // Multi-tab coordination (sessionStorage keeps the same tabId across same-tab reloads)
-  const TAB_ID_KEY = 'quickmark_tab_id';
-  let tabId;
-  try {
-    tabId = sessionStorage.getItem(TAB_ID_KEY);
-    if (!tabId) {
-      tabId = uid();
-      sessionStorage.setItem(TAB_ID_KEY, tabId);
-    }
-  } catch {
-    tabId = uid();
-  }
+  // Multi-tab coordination. A fresh ID per page load: duplicated tabs copy sessionStorage
+  const tabId = uid();
   let tabChannel = null;
 
   function uid() {
@@ -1083,7 +1073,7 @@
     if (typeof raw !== 'string') return null;
     const s = raw.trim().replace(/^#/, '');
     if (/^[0-9a-f]{3}$/i.test(s)) {
-      return '#' + s[0] + s[0] + s[1] + s[1] + s[2] + s[2].toLowerCase();
+      return ('#' + s[0] + s[0] + s[1] + s[1] + s[2] + s[2]).toLowerCase();
     }
     if (/^[0-9a-f]{6}$/i.test(s)) {
       return '#' + s.toLowerCase();
@@ -1194,8 +1184,13 @@
     } else if (o.t === 'redact') {
       const [a, b, w, h] = box(o, g);
       g.globalAlpha = 1;
+      const m = g.getTransform();
+      const p = m.transformPoint(new DOMPoint(a, b));
+      const q = m.transformPoint(new DOMPoint(a + w, b + h));
+      const x = Math.floor(p.x), y = Math.floor(p.y);
+      g.setTransform(1, 0, 0, 1, 0, 0);
       g.fillStyle = '#000000';
-      g.fillRect(a, b, w, h);
+      g.fillRect(x, y, Math.ceil(q.x) - x, Math.ceil(q.y) - y);
     } else if (o.t === 'pen') {
       if (o.pts.length) {
         g.strokeStyle = o.c;
@@ -1666,6 +1661,7 @@
 
   function undo() {
     if (!past.length || cropMode) return;
+    if (pickerActive) closePicker();
     future.push(snap());
     restoreSnap(past.pop());
     selId = null;
@@ -1675,6 +1671,7 @@
 
   function redo() {
     if (!future.length || cropMode) return;
+    if (pickerActive) closePicker();
     past.push(snap());
     restoreSnap(future.pop());
     selId = null;
@@ -1693,6 +1690,26 @@
     }
   }
 
+  function hasEdits() {
+    const t = session.transform;
+    return session.objs.length > 0 ||
+      JSON.stringify(t) !== JSON.stringify(validateTransform(null, session.baseW, session.baseH));
+  }
+
+  // Back to the imported image. It is one history step, so Undo brings everything back.
+  function clearAllEdits() {
+    if (!imgCanvas || cropMode || !hasEdits()) return;
+    if (pickerActive) closePicker();
+    closeMorePanel();
+    const before = snap();
+    session.objs = [];
+    session.transform = validateTransform(null, session.baseW, session.baseH);
+    selId = null;
+    fitIfTransformMismatch();
+    commitChange(before, true);
+    toast('Cleared all edits. Tap Undo to restore them.');
+  }
+
   // --- Rotate / Crop / Resize ---
   function rotatePt(px, py, dir, oldW, oldH) {
     return dir === 1 ? [oldH - py, px] : [py, oldW - px];
@@ -1700,6 +1717,7 @@
 
   function rotateImage(dir) {
     if (!imgCanvas || cropMode) return;
+    if (pickerActive) closePicker();
     const before = snap();
     const oldRs = curRotSize();
     session.transform.rot = (session.transform.rot + dir + 4) % 4;
@@ -1754,6 +1772,7 @@
 
   function enterCropMode() {
     if (!imgCanvas) return;
+    if (pickerActive) closePicker();
     closeMorePanel();
     selId = null;
     cropMode = true;
@@ -2154,7 +2173,7 @@
         return;
       }
       if (hitObject(sel, p, 8)) {
-        drag = { kind: 'move', id: sel.id, start: p, orig: JSON.parse(JSON.stringify(sel)), before, prevSelId };
+        drag = { kind: 'move', id: sel.id, start: p, startCp: cp, orig: JSON.parse(JSON.stringify(sel)), before, prevSelId };
         return;
       }
     }
@@ -2304,6 +2323,9 @@
     }
 
     if (drag.kind === 'move') {
+      // Ignore finger wobble until the pointer has really moved
+      if (!drag.moved && Math.hypot(cp[0] - drag.startCp[0], cp[1] - drag.startCp[1]) < 6) return;
+      drag.moved = true;
       const dx = p[0] - drag.start[0];
       const dy = p[1] - drag.start[1];
       const orig = drag.orig;
@@ -2422,8 +2444,7 @@
 
     if (d.kind === 'move') {
       // Quick tap on an already-selected overlapping object cycles selection to the object underneath
-      const endCp = canvasPt(e);
-      if (d.tappedAlreadySelected && d.hits && d.hits.length > 1 && d.startCp && Math.hypot(endCp[0] - d.startCp[0], endCp[1] - d.startCp[1]) < 6) {
+      if (d.tappedAlreadySelected && d.hits && d.hits.length > 1 && !d.moved) {
         const curIdx = d.hits.indexOf(d.id);
         const nextId = d.hits[(curIdx + 1) % d.hits.length];
         selId = nextId;
@@ -2808,12 +2829,12 @@
       return;
     }
 
+    const seq = renderSeq;
     // Safari requires clipboard.write() with a Promise<Blob> to start synchronously inside the tap gesture!
     const dataPromise = (readyBlob && readyBlobKey === renderSeq)
       ? Promise.resolve(readyBlob)
       : renderExportBlob().then((b) => {
-          readyBlob = b;
-          readyBlobKey = renderSeq;
+          if (seq === renderSeq) { readyBlob = b; readyBlobKey = seq; }
           return b;
         });
 
@@ -2845,9 +2866,9 @@
     if (!blob) {
       setExportStatus('Preparing PNG… Tap Share again if blocked.', '');
       try {
+        const seq = renderSeq;
         blob = await renderExportBlob();
-        readyBlob = blob;
-        readyBlobKey = renderSeq;
+        if (seq === renderSeq) { readyBlob = blob; readyBlobKey = seq; }
       } catch {
         return setExportStatus('Could not prepare image for sharing. Try Download PNG.', 'err');
       }
@@ -3019,6 +3040,7 @@
     $('btnUndo').disabled = !hasImg || !past.length || cropMode;
     $('btnRedo').disabled = !hasImg || !future.length || cropMode;
     $('btnFit').disabled = !hasImg;
+    $('btnClearEdits').disabled = !hasImg || cropMode || !hasEdits();
     $('btnExport').disabled = !hasImg;
     $('btnQuickCopy').disabled = !hasImg;
 
@@ -3147,6 +3169,7 @@
 
   $('btnUndo').onclick = undo;
   $('btnRedo').onclick = redo;
+  $('btnClearEdits').onclick = clearAllEdits;
   $('btnFit').onclick = () => { if (imgCanvas) { fit(); draw(); } };
   $('zoomPill').onclick = () => { if (imgCanvas) { fit(); draw(); } };
 
@@ -3247,17 +3270,10 @@
 
   async function clearAllWork() {
     cancelActiveUrlLoad();
-      if (!imgCanvas) {
-        if(pickerActive) closePicker();
-        cancelActiveUrlLoad();
-        importReqSeq++; clearGeneration++; loadSeq++;
-      clearDB();
-      toast('Saved local data cleared.');
-      return;
-    }
     const ok = await askConfirm(
-      'Clear image and saved data?',
-      'This deletes the current image, all annotations, and the locally saved copy.',
+      isSecondaryTab ? 'Clear this tab?' : 'Clear image and saved data?',
+      isSecondaryTab ? 'The saved copy belongs to the other tab and will be kept.'
+        : 'This deletes the current image, all annotations, and the locally saved copy.',
       'Clear all',
       true
     );
@@ -3284,10 +3300,10 @@
     $('cropBar').hidden = true;
     closeMorePanel();
     closeAllSheets();
-    clearDB();
+    if (!isSecondaryTab) clearDB();
     updateUIState();
     draw();
-    toast('Cleared image and saved data.', 2400);
+    toast(isSecondaryTab ? 'Cleared this tab.' : 'Cleared image and saved data.', 2400);
   }
 
   $('btnNew').onclick = clearAllWork;
@@ -3576,6 +3592,12 @@
     }
 
     if (!imgCanvas) return;
+
+    // No editing shortcuts behind an open dialog
+    if (document.querySelector('.sheet:not([hidden])')) {
+      if (mod && e.key.toLowerCase() === 's') e.preventDefault();
+      return;
+    }
 
     if (mod && e.key.toLowerCase() === 'z') {
       e.preventDefault();

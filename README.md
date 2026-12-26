@@ -11,6 +11,8 @@ Static, mobile-first image annotation site for GitHub Pages. No backend, account
 - Color Picker: Point sampling and alpha-weighted Average Area sampling; redaction-covered pixels are excluded. Copy HEX/RGB or Use Color to update the drawing color without modifying annotations.
 - Existing annotation tools, crop/rotate/resize, undo/redo, IndexedDB autosave, Copy/Share/Download PNG, and themes remain.
 
+- Clear (top bar) removes all annotations, crop, rotation and resize, keeping the image. Undo restores them.
+
 ## Browser limitations
 - Clipboard APIs require browser support and permissions. Use manual Paste, Photos, or Files if blocked.
 - CORS, login and hotlink restrictions may prevent URL import. No proxy or bypass is included.
