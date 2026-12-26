@@ -80,6 +80,9 @@
 
   // Async guards & persistence
   let loadSeq = 0;
+  let importReqSeq = 0;
+  let activeUrlCtrl = null;
+  let activeUrlUi = null;
   let renderSeq = 0;
   let readyBlob = null;
   let readyBlobKey = -1;
@@ -647,16 +650,107 @@
     });
   }
 
-  async function loadImageBlob(blob, filename = '') {
-    if (!blob) return;
+  const IMPORT_FALLBACK_HINT = 'Try: 1) take a screenshot, 2) save it to Photos or Files, 3) import it here.';
+
+  function setImportMsg(el, text, kind = '') {
+    if (!el) return;
+    el.textContent = text;
+    el.className = 'import-msg' + (kind ? ' ' + kind : '');
+    el.hidden = !text;
+  }
+
+  function isSafeImageLink(raw) {
+    const u = String(raw || '').trim();
+    if (!u) return false;
+    if (/^data:image\/(png|jpeg|jpg|webp);/i.test(u)) return true;
+    try {
+      const p = new URL(u);
+      return p.protocol === 'https:';
+    } catch {
+      return false;
+    }
+  }
+
+  function extractImgSrcFromHtml(html) {
+    if (!html || typeof html !== 'string' || typeof DOMParser === 'undefined') return null;
+    try {
+      const doc = new DOMParser().parseFromString(html, 'text/html');
+      const imgs = doc.querySelectorAll('img[src]');
+      for (const im of imgs) {
+        const src = (im.getAttribute('src') || '').trim();
+        if (isSafeImageLink(src)) return src;
+      }
+    } catch {}
+    return null;
+  }
+
+  function cancelActiveUrlLoad(message = '') {
+    if (!activeUrlCtrl) return;
+    importReqSeq++;
+    const ctrl = activeUrlCtrl;
+    const ui = activeUrlUi;
+    activeUrlCtrl = null;
+    activeUrlUi = null;
+    try { ctrl.abort(); } catch {}
+    if (ui) {
+      ui.setLoading(false);
+      if (message) setImportMsg(ui.statusEl, message, '');
+    }
+  }
+
+  async function loadImageBlob(blob, filename = '', opts = {}) {
+    const statusEl = opts.statusEl || null;
+    const reqSeq = opts.reqSeq !== undefined ? opts.reqSeq : null;
+    const isStale = () => reqSeq !== null && reqSeq !== importReqSeq;
+
+    if (!blob) return false;
     const type = (blob.type || '').toLowerCase();
+    const fail = (msg) => {
+      if (statusEl) setImportMsg(statusEl, msg, 'err');
+      toast(msg, 5200);
+      return false;
+    };
+
     if (type === 'image/svg+xml' || /\.svg$/i.test(filename)) {
-      toast('SVG files are not supported. Use PNG, JPEG, or WebP.', 4200);
-      return;
+      return fail(`SVG files are not supported. ${IMPORT_FALLBACK_HINT}`);
     }
     if (type && !type.startsWith('image/') && !/\.(png|jpe?g|webp|heic|heif)$/i.test(filename)) {
-      toast('Unsupported file format. Please choose a PNG, JPEG, or WebP image.', 4200);
-      return;
+      return fail(`Unsupported file format (${type}). Use PNG, JPEG, or WebP. ${IMPORT_FALLBACK_HINT}`);
+    }
+
+    // Decode BEFORE touching the current session, undo history, timers, or confirmation prompt.
+    // A failed, cancelled, or outdated import must never alter existing work.
+    if (statusEl) setImportMsg(statusEl, 'Opening image…', 'loading');
+    else toast('Opening image…', 6000);
+
+    let decoded;
+    try {
+      decoded = await decodeBlob(blob);
+    } catch {
+      if (isStale()) return false;
+      if (isHeicFile(blob, filename)) {
+        return fail(`HEIC is not supported in this browser. ${IMPORT_FALLBACK_HINT}`);
+      }
+      return fail(`Could not decode this image file. ${IMPORT_FALLBACK_HINT}`);
+    }
+
+    if (isStale()) {
+      releaseCanvas(decoded.canvas);
+      return false;
+    }
+
+    // Convert to PNG blob for storage if downscaled or exotic type — still before replacing!
+    let storedBlob = blob;
+    if (decoded.downscaled || !blob.type || !['image/png', 'image/jpeg', 'image/webp'].includes(type)) {
+      try {
+        storedBlob = await canvasToPngBlob(decoded.canvas);
+      } catch {
+        storedBlob = blob;
+      }
+      if (isStale()) {
+        releaseCanvas(decoded.canvas);
+        return false;
+      }
     }
 
     if (imgCanvas) {
@@ -666,48 +760,20 @@
         'Replace',
         true
       );
-      if (!ok) return;
+      if (!ok || isStale()) {
+        releaseCanvas(decoded.canvas);
+        if (statusEl && !isStale()) setImportMsg(statusEl, '', '');
+        return false;
+      }
     }
 
-    const mySeq = ++loadSeq;
+    // Atomic session commit — only reached after decode succeeded and user confirmed
+    loadSeq++;
     renderSeq++;
     readyBlob = null;
     readyBlobKey = -1;
     clearTimeout(readyTimer);
     clearTimeout(saveTimer);
-
-    toast('Opening image…', 6000);
-    let decoded;
-    try {
-      decoded = await decodeBlob(blob);
-    } catch {
-      if (mySeq !== loadSeq) return;
-      if (isHeicFile(blob, filename)) {
-        toast('HEIC is not supported in this browser. Save or share it as JPEG or PNG, then try again.', 5500);
-      } else {
-        toast('That image could not be opened. Try saving it as PNG or JPEG first.', 4500);
-      }
-      return;
-    }
-
-    if (mySeq !== loadSeq) {
-      releaseCanvas(decoded.canvas);
-      return;
-    }
-
-    // Store compact reliable PNG blob if original was downscaled or huge; otherwise preserve original bytes
-    let storedBlob = blob;
-    if (decoded.downscaled || !blob.type || !['image/png', 'image/jpeg', 'image/webp'].includes(type)) {
-      try {
-        storedBlob = await canvasToPngBlob(decoded.canvas);
-      } catch {
-        storedBlob = blob;
-      }
-      if (mySeq !== loadSeq) {
-        releaseCanvas(decoded.canvas);
-        return;
-      }
-    }
 
     releaseCanvas(imgCanvas);
     imgCanvas = decoded.canvas;
@@ -716,9 +782,7 @@
     cropMode = false;
     cropDraft = null;
     cropDrag = null;
-    drag = null;
-    pinch = null;
-    pts.clear();
+    resetPointers();
 
     session = {
       id: uid(),
@@ -743,6 +807,7 @@
     setTool('select');
     closeMorePanel();
     closeAllSheets();
+    if (statusEl) setImportMsg(statusEl, '', '');
 
     fit();
     updateUIState();
@@ -758,36 +823,67 @@
     } else {
       $('toast').hidden = true;
     }
+    return true;
   }
 
-  // --- External URL Import (validated, capped, timeout) ---
-  async function loadFromUrl(raw) {
-    const u = (raw || '').trim();
-    if (!u) return toast('Paste an https:// image link first.');
+  // --- External URL Import (validated, capped, timeout, cancelable, persistent errors) ---
+  async function loadFromUrl(raw, ui) {
+    const statusEl = ui?.statusEl || $('urlStatus');
+    const u = String(raw || '').trim();
+    if (activeUrlCtrl) return; // Prevent duplicate concurrent requests
 
-    if (/^data:image\/(png|jpeg|jpg|webp);/i.test(u)) {
+    if (!u) {
+      setImportMsg(statusEl, `Enter an https:// image link first. ${IMPORT_FALLBACK_HINT}`, 'err');
+      return;
+    }
+
+    if (/^data:image\//i.test(u)) {
+      if (!/^data:image\/(png|jpeg|jpg|webp);/i.test(u)) {
+        setImportMsg(statusEl, `Unsupported image data format (only PNG, JPEG, or WebP). ${IMPORT_FALLBACK_HINT}`, 'err');
+        return;
+      }
+      const myReq = ++importReqSeq;
       try {
         const res = dataUrlToBlob(u);
-        if (res.size > MAX_URL_BYTES) return toast('That embedded image is too large.');
-        return loadImageBlob(res, 'pasted-image');
+        if (res.size > MAX_URL_BYTES) {
+          setImportMsg(statusEl, `That embedded image is larger than 25 MB. ${IMPORT_FALLBACK_HINT}`, 'err');
+          return;
+        }
+        ui?.setLoading(true);
+        setImportMsg(statusEl, 'Opening embedded image…', 'loading');
+        await loadImageBlob(res, 'pasted-image', { statusEl, reqSeq: myReq });
       } catch {
-        return toast('Could not decode that image data link.');
+        setImportMsg(statusEl, `Could not decode that image data link. ${IMPORT_FALLBACK_HINT}`, 'err');
+      } finally {
+        if (myReq === importReqSeq) ui?.setLoading(false);
       }
+      return;
     }
 
     let parsed;
     try {
       parsed = new URL(u);
     } catch {
-      return toast('Enter a valid image link starting with https://');
+      setImportMsg(statusEl, `Invalid link. Paste a full https:// image address. ${IMPORT_FALLBACK_HINT}`, 'err');
+      return;
     }
     if (parsed.protocol !== 'https:') {
-      return toast('Only https:// image links are allowed for security.');
+      setImportMsg(statusEl, `Only https:// image links are allowed for security. ${IMPORT_FALLBACK_HINT}`, 'err');
+      return;
     }
 
-    toast('Downloading image from link…', 15000);
+    const myReq = ++importReqSeq;
     const ac = new AbortController();
-    const tId = setTimeout(() => ac.abort(), URL_TIMEOUT_MS);
+    let timedOut = false;
+    activeUrlCtrl = ac;
+    activeUrlUi = ui || null;
+    ui?.setLoading(true);
+    setImportMsg(statusEl, 'Loading image from link…', 'loading');
+
+    const tId = setTimeout(() => {
+      timedOut = true;
+      ac.abort();
+    }, URL_TIMEOUT_MS);
 
     try {
       const resp = await fetch(parsed.href, {
@@ -795,34 +891,67 @@
         signal: ac.signal,
         credentials: 'omit'
       });
-      if (!resp.ok) throw new Error('HTTP ' + resp.status);
+      if (myReq !== importReqSeq) return;
+
+      if (!resp.ok) {
+        if (resp.status === 403) {
+          setImportMsg(statusEl, `Access denied (403). The site may block direct access or require sign-in. ${IMPORT_FALLBACK_HINT}`, 'err');
+        } else if (resp.status === 404) {
+          setImportMsg(statusEl, `Image not found (404). Check the link or tap Open to retry. ${IMPORT_FALLBACK_HINT}`, 'err');
+        } else if (resp.status === 429) {
+          setImportMsg(statusEl, `Too many requests (429). Wait a moment and tap Open to retry. ${IMPORT_FALLBACK_HINT}`, 'err');
+        } else {
+          setImportMsg(statusEl, `Server returned HTTP ${resp.status}. ${IMPORT_FALLBACK_HINT}`, 'err');
+        }
+        return;
+      }
 
       const mime = (resp.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
-      if (mime && !mime.startsWith('image/')) {
-        return toast('That link opens a web page, not an image. Copy the direct image address or save it to Photos.', 5200);
-      }
       if (mime === 'image/svg+xml') {
-        return toast('SVG links are not supported. Save a PNG or JPEG instead.', 4500);
+        setImportMsg(statusEl, `SVG links are not supported. ${IMPORT_FALLBACK_HINT}`, 'err');
+        return;
+      }
+      if (mime && !mime.startsWith('image/')) {
+        setImportMsg(statusEl, `That link returned ${mime} (not an image). Copy the direct image address instead. ${IMPORT_FALLBACK_HINT}`, 'err');
+        return;
       }
 
       const len = Number(resp.headers.get('content-length') || 0);
       if (len > MAX_URL_BYTES) {
-        return toast('That image is larger than 25 MB. Download it and import from Files instead.', 5000);
+        setImportMsg(statusEl, `Image is larger than 25 MB. ${IMPORT_FALLBACK_HINT}`, 'err');
+        return;
       }
 
       const blob = await readResponseWithCap(resp, MAX_URL_BYTES, mime);
-      $('toast').hidden = true;
-      await loadImageBlob(blob, parsed.pathname.split('/').pop() || 'link-image');
+      if (myReq !== importReqSeq) return;
+
+      activeUrlCtrl = null;
+      activeUrlUi = null;
+      await loadImageBlob(blob, parsed.pathname.split('/').pop() || 'link-image', { statusEl, reqSeq: myReq });
     } catch (e) {
+      if (myReq !== importReqSeq) return;
       if (e && e.name === 'AbortError') {
-        toast('Image download timed out. Save it to Photos and choose it manually.', 5000);
+        if (timedOut) {
+          setImportMsg(statusEl, `Loading timed out. Tap Open to retry. ${IMPORT_FALLBACK_HINT}`, 'err');
+        } else {
+          setImportMsg(statusEl, 'Loading cancelled.', '');
+        }
       } else if (e && e.message === 'TOO_LARGE') {
-        toast('Image exceeded the 25 MB limit. Save it and use Choose from Files.', 5000);
+        setImportMsg(statusEl, `Image exceeded the 25 MB limit. ${IMPORT_FALLBACK_HINT}`, 'err');
       } else {
-        toast('That website blocked direct loading (CORS). Save or screenshot the image, then use Photos or Files.', 5800);
+        setImportMsg(
+          statusEl,
+          `Could not load this link. The site may block direct access or the network request failed. ${IMPORT_FALLBACK_HINT}`,
+          'err'
+        );
       }
     } finally {
       clearTimeout(tId);
+      if (activeUrlCtrl === ac) {
+        activeUrlCtrl = null;
+        activeUrlUi = null;
+      }
+      if (myReq === importReqSeq) ui?.setLoading(false);
     }
   }
 
@@ -2732,6 +2861,7 @@
     closeExportSheet();
     $('listSheet').hidden = true;
     $('colorSheet').hidden = true;
+    $('importSheet').hidden = true;
     $('confirmSheet').hidden = true;
   }
 
@@ -3010,63 +3140,263 @@
   $('btnNew').onclick = clearAllWork;
   $('btnClearData').onclick = clearAllWork;
 
-  // Import handlers
-  const onFilePick = (e) => {
-    const f = e.target.files?.[0];
-    if (f) loadImageBlob(f, f.name);
-    e.target.value = '';
-  };
-  $('filePhotos').onchange = onFilePick;
-  $('fileDocs').onchange = onFilePick;
+  // --- Import Panel Binding (shared by #empty and #importSheet) ---
+  function bindImportPanel(cfg) {
+    const {
+      btnPaste, pasteBoxWrap, pasteBox, pasteStatus,
+      filePhotos, fileDocs, form, input, btnClear, btnPasteUrl, btnOpen, btnCancel, statusEl
+    } = cfg;
 
-  $('urlForm').onsubmit = (e) => {
-    e.preventDefault();
-    loadFromUrl($('urlInput').value);
-  };
+    const ui = {
+      statusEl,
+      setLoading(loading) {
+        btnOpen.disabled = loading;
+        btnPasteUrl.disabled = loading;
+        btnClear.disabled = loading;
+        btnCancel.hidden = !loading;
+      }
+    };
 
-  $('btnPaste').onclick = async () => {
-    if (!navigator.clipboard || typeof navigator.clipboard.read !== 'function') {
-      toast('Clipboard paste button is blocked in this browser. Press Ctrl+V / Cmd+V, or use Photos / Files.', 4800);
-      return;
-    }
-    try {
-      const items = await navigator.clipboard.read();
-      for (const item of items) {
-        const imgType = item.types.find((t) => t.startsWith('image/'));
-        if (imgType) {
-          const b = await item.getType(imgType);
-          return loadImageBlob(b, 'clipboard.' + (imgType.split('/')[1] || 'png'));
+    // Select all on first focus, then allow normal cursor placement on subsequent taps
+    let selectAllOnUp = false;
+    input.addEventListener('focus', () => {
+      if (input.value) {
+        selectAllOnUp = true;
+        try { input.setSelectionRange(0, input.value.length); } catch {}
+      }
+    });
+    const keepFirstSelect = (e) => {
+      if (selectAllOnUp) {
+        selectAllOnUp = false;
+        e.preventDefault();
+      }
+    };
+    input.addEventListener('mouseup', keepFirstSelect);
+    input.addEventListener('blur', () => { selectAllOnUp = false; });
+
+    // Clear empties field and keeps focus
+    btnClear.onclick = () => {
+      input.value = '';
+      setImportMsg(statusEl, '', '');
+      input.focus();
+    };
+
+    // Paste Link replaces whole text and never starts loading
+    btnPasteUrl.onclick = async () => {
+      if (!navigator.clipboard || typeof navigator.clipboard.readText !== 'function') {
+        setImportMsg(statusEl, 'Paste Link is blocked here. Press and hold inside the link box, then choose Paste.', 'err');
+        input.focus();
+        return;
+      }
+      try {
+        const text = await navigator.clipboard.readText();
+        if (text) {
+          input.value = text.trim();
+          setImportMsg(statusEl, 'Link pasted. Tap Open to load it.', '');
+        } else {
+          setImportMsg(statusEl, 'No text link was returned. Press and hold inside the link box to paste manually.', '');
+        }
+      } catch {
+        setImportMsg(statusEl, 'Clipboard access was denied. Press and hold inside the link box, then choose Paste.', 'err');
+        input.focus();
+      }
+    };
+
+    btnCancel.onclick = () => cancelActiveUrlLoad('Loading cancelled.');
+
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      loadFromUrl(input.value, ui);
+    };
+
+    const onFilePick = (e) => {
+      const f = e.target.files?.[0];
+      if (f) {
+        cancelActiveUrlLoad();
+        const myReq = ++importReqSeq;
+        loadImageBlob(f, f.name, { statusEl, reqSeq: myReq });
+      }
+      e.target.value = '';
+    };
+    filePhotos.onchange = onFilePick;
+    fileDocs.onchange = onFilePick;
+
+    const showPasteBox = (msg) => {
+      pasteBoxWrap.hidden = false;
+      setImportMsg(pasteStatus, msg, msg ? 'err' : '');
+      try { pasteBox.focus(); } catch {}
+    };
+
+    const handlePasteFromClipboardEvent = async (e, msgEl) => {
+      const cd = e.clipboardData;
+      if (!cd) {
+        setImportMsg(msgEl, `No clipboard data received. ${IMPORT_FALLBACK_HINT}`, 'err');
+        return;
+      }
+      const seenTypes = [];
+      for (const t of (cd.types || [])) if (!seenTypes.includes(t)) seenTypes.push(t);
+      const files = [...(cd.files || [])];
+      for (const f of files) {
+        const label = f.type || 'file';
+        if (!seenTypes.includes(label)) seenTypes.push(label);
+      }
+
+      // 1. Direct image data
+      const imgFile = files.find((f) => (f.type || '').startsWith('image/'));
+      if (imgFile) {
+        e.preventDefault();
+        cancelActiveUrlLoad();
+        const myReq = ++importReqSeq;
+        await loadImageBlob(imgFile, imgFile.name || 'pasted.png', { statusEl: msgEl, reqSeq: myReq });
+        return;
+      }
+
+      // 2. Safe HTML <img> src extraction (DOMParser only — never executed or inserted into DOM)
+      const html = cd.getData('text/html') || '';
+      if (html) {
+        const imgSrc = extractImgSrcFromHtml(html);
+        if (imgSrc) {
+          e.preventDefault();
+          input.value = imgSrc;
+          setImportMsg(msgEl, '', '');
+          await loadFromUrl(imgSrc, ui);
+          return;
         }
       }
-      for (const item of items) {
-        if (item.types.includes('text/plain')) {
-          const text = await (await item.getType('text/plain')).text();
-          if (/^(https:\/\/|data:image\/)/i.test(text.trim())) {
-            $('urlInput').value = text.trim();
-            return loadFromUrl(text);
+
+      // 3. Plain-text image link
+      const text = (cd.getData('text/plain') || cd.getData('text') || '').trim();
+      if (isSafeImageLink(text)) {
+        e.preventDefault();
+        input.value = text;
+        setImportMsg(msgEl, '', '');
+        await loadFromUrl(text, ui);
+        return;
+      }
+
+      e.preventDefault();
+      const typesInfo = seenTypes.length ? ` (Types seen: ${seenTypes.join(', ')})` : '';
+      setImportMsg(msgEl, `Nothing usable was found in that paste${typesInfo}. Try taking a screenshot first, then import from Photos or Files.`, 'err');
+    };
+
+    pasteBox.addEventListener('paste', (e) => {
+      handlePasteFromClipboardEvent(e, pasteStatus);
+      setTimeout(() => { pasteBox.textContent = ''; }, 0);
+    });
+    pasteBox.addEventListener('input', () => {
+      if (pasteBox.textContent) pasteBox.textContent = '';
+    });
+
+    btnPaste.onclick = async () => {
+      setImportMsg(pasteStatus, '', '');
+      if (!navigator.clipboard || typeof navigator.clipboard.read !== 'function') {
+        showPasteBox('Direct Paste Image is not supported here. Use the Paste box below (press and hold → Paste), or choose from Photos / Files.');
+        return;
+      }
+      const seenTypes = [];
+      try {
+        const items = await navigator.clipboard.read();
+        for (const item of items) {
+          for (const t of item.types) if (!seenTypes.includes(t)) seenTypes.push(t);
+        }
+
+        // 1. Image data
+        for (const item of items) {
+          const imgType = item.types.find((t) => t.startsWith('image/'));
+          if (imgType) {
+            const b = await item.getType(imgType);
+            cancelActiveUrlLoad();
+            const myReq = ++importReqSeq;
+            await loadImageBlob(b, 'clipboard.' + (imgType.split('/')[1] || 'png'), { statusEl, reqSeq: myReq });
+            return;
           }
         }
+
+        // 2. HTML <img> source (safely parsed, never executed)
+        for (const item of items) {
+          if (item.types.includes('text/html')) {
+            const html = await (await item.getType('text/html')).text();
+            const src = extractImgSrcFromHtml(html);
+            if (src) {
+              input.value = src;
+              await loadFromUrl(src, ui);
+              return;
+            }
+          }
+        }
+
+        // 3. Plain-text image link
+        for (const item of items) {
+          if (item.types.includes('text/plain')) {
+            const text = (await (await item.getType('text/plain')).text()).trim();
+            if (isSafeImageLink(text)) {
+              input.value = text;
+              await loadFromUrl(text, ui);
+              return;
+            }
+          }
+        }
+
+        const typesInfo = seenTypes.length ? ` (Types seen: ${seenTypes.join(', ')})` : '';
+        showPasteBox(`No usable image or link was found${typesInfo}. Try taking a screenshot, or press and hold below to paste, or use Photos / Files.`);
+      } catch {
+        const typesInfo = seenTypes.length ? ` (Types seen: ${seenTypes.join(', ')})` : '';
+        showPasteBox(`Clipboard access was blocked or denied${typesInfo}. Press and hold inside the Paste box below, or use Photos / Files.`);
       }
-      toast('No image found on the clipboard. Take a screenshot or use Photos / Files.', 4200);
-    } catch {
-      toast('Pasting is blocked here. Use Photos or Files, or paste a link below.', 4500);
-    }
-  };
+    };
+
+    return { ui, handlePasteFromClipboardEvent };
+  }
+
+  const emptyImport = bindImportPanel({
+    btnPaste: $('btnPaste'),
+    pasteBoxWrap: $('emptyPasteBoxWrap'),
+    pasteBox: $('emptyPasteBox'),
+    pasteStatus: $('emptyPasteStatus'),
+    filePhotos: $('filePhotos'),
+    fileDocs: $('fileDocs'),
+    form: $('urlForm'),
+    input: $('urlInput'),
+    btnClear: $('btnClearUrl'),
+    btnPasteUrl: $('btnPasteUrl'),
+    btnOpen: $('btnOpenUrl'),
+    btnCancel: $('btnCancelUrl'),
+    statusEl: $('urlStatus')
+  });
+
+  const modalImport = bindImportPanel({
+    btnPaste: $('impBtnPaste'),
+    pasteBoxWrap: $('impPasteBoxWrap'),
+    pasteBox: $('impPasteBox'),
+    pasteStatus: $('impPasteStatus'),
+    filePhotos: $('impFilePhotos'),
+    fileDocs: $('impFileDocs'),
+    form: $('impUrlForm'),
+    input: $('impUrlInput'),
+    btnClear: $('impBtnClearUrl'),
+    btnPasteUrl: $('impBtnPasteUrl'),
+    btnOpen: $('impBtnOpenUrl'),
+    btnCancel: $('impBtnCancelUrl'),
+    statusEl: $('impUrlStatus')
+  });
+
+  function openImportSheet() {
+    closeMorePanel();
+    $('importSheet').hidden = false;
+  }
+
+  function closeImportSheet() {
+    cancelActiveUrlLoad();
+    $('importSheet').hidden = true;
+  }
+
+  $('btnImportPanel').onclick = openImportSheet;
+  $('btnImportClose').onclick = closeImportSheet;
 
   addEventListener('paste', (e) => {
-    if (e.target && e.target.matches && e.target.matches('input,textarea')) return;
-    const files = [...(e.clipboardData?.files || [])];
-    const imgFile = files.find((f) => f.type.startsWith('image/'));
-    if (imgFile) {
-      e.preventDefault();
-      return loadImageBlob(imgFile, imgFile.name || 'pasted.png');
-    }
-    const text = e.clipboardData?.getData('text') || '';
-    if (/^(https:\/\/|data:image\/)/i.test(text.trim())) {
-      e.preventDefault();
-      $('urlInput').value = text.trim();
-      loadFromUrl(text);
-    }
+    if (e.target && e.target.matches && e.target.matches('input,textarea,[contenteditable="true"]')) return;
+    const panel = !$('importSheet').hidden ? modalImport : emptyImport;
+    panel.handlePasteFromClipboardEvent(e, panel.ui.statusEl);
   });
 
   // Drag-and-drop file import on stage (desktop convenience)
@@ -3083,6 +3413,7 @@
     const mod = e.metaKey || e.ctrlKey;
 
     if (e.key === 'Escape') {
+      if (!$('importSheet').hidden) { closeImportSheet(); return; }
       if (!$('colorSheet').hidden) { closeColorSheet(); return; }
       if (!$('editorSheet').hidden) { $('btnEditorCancel').click(); return; }
       if (!$('exportSheet').hidden) { closeExportSheet(); return; }

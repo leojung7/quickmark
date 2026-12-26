@@ -393,13 +393,21 @@ button svg, .btn svg {
   gap: 8px;
 }
 
-.url-row {
+.url-block {
   display: flex;
-  gap: 6px;
+  flex-direction: column;
+  gap: 8px;
   margin-top: 12px;
+  text-align: left;
 }
 
-.url-row input {
+.url-field-row {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.url-field-row input {
   flex: 1 1 auto;
   min-width: 0;
   min-height: 44px;
@@ -411,9 +419,91 @@ button svg, .btn svg {
   color: var(--ink);
 }
 
-.url-row button {
-  flex: none;
-  padding: 0 14px;
+.url-clear-btn {
+  flex: 0 0 44px;
+  width: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  font-size: 22px;
+  line-height: 1;
+}
+
+.url-btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.url-btn-row button {
+  flex: 1 1 88px;
+  min-height: 44px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.import-msg {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--bg-soft);
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.4;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.import-msg.err {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.import-msg.loading {
+  background: var(--warn-bg);
+  color: var(--warn-ink);
+}
+
+.paste-box-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border-radius: 12px;
+  border: 1px dashed var(--go);
+  background: var(--bg-soft);
+  text-align: left;
+}
+
+.paste-box-label {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink);
+  line-height: 1.35;
+}
+
+.paste-box {
+  min-height: 50px;
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--bg-elev);
+  color: var(--ink);
+  font-size: 15px;
+  outline: none;
+  overflow: hidden;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.paste-box:focus-visible {
+  outline: 3px solid var(--go);
+  outline-offset: 2px;
+}
+
+.paste-box:empty::before {
+  content: attr(data-placeholder);
+  color: var(--ink-muted);
 }
 
 .empty-footer {

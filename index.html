@@ -73,6 +73,12 @@
           <span>Paste Image</span>
         </button>
 
+        <div id="emptyPasteBoxWrap" class="paste-box-wrap" hidden>
+          <p class="paste-box-label">Clipboard access was blocked or unavailable. Press and hold inside the box below, then choose <strong>Paste</strong>:</p>
+          <div id="emptyPasteBox" class="paste-box" contenteditable="true" role="textbox" aria-label="Press and hold here, then choose Paste" spellcheck="false" data-placeholder="Press and hold → Paste"></div>
+          <p id="emptyPasteStatus" class="import-msg" role="status" aria-live="polite" hidden></p>
+        </div>
+
         <div class="file-row">
           <label class="btn big-btn" for="filePhotos">
             <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
@@ -87,9 +93,17 @@
         </div>
       </div>
 
-      <form id="urlForm" class="url-row" novalidate>
-        <input id="urlInput" type="url" inputmode="url" placeholder="Or paste an https:// image link" aria-label="Image link URL" autocomplete="off" spellcheck="false">
-        <button type="submit" id="btnOpenUrl">Open</button>
+      <form id="urlForm" class="url-block" novalidate>
+        <div class="url-field-row">
+          <input id="urlInput" type="url" inputmode="url" placeholder="https:// image link" aria-label="Image link URL" autocomplete="off" spellcheck="false">
+          <button type="button" id="btnClearUrl" class="url-clear-btn" aria-label="Clear link" title="Clear link">×</button>
+        </div>
+        <div class="url-btn-row">
+          <button type="button" id="btnPasteUrl">Paste Link</button>
+          <button type="submit" id="btnOpenUrl" class="go">Open</button>
+          <button type="button" id="btnCancelUrl" class="danger-btn" hidden>Cancel</button>
+        </div>
+        <p id="urlStatus" class="import-msg" role="status" aria-live="polite" hidden></p>
       </form>
 
       <div class="empty-footer">
@@ -145,6 +159,10 @@
     <button type="button" id="btnTheme" class="tool-btn" aria-label="Toggle light or dark theme">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
       <span>Theme</span>
+    </button>
+    <button type="button" id="btnImportPanel" class="tool-btn" aria-label="Import image">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+      <span>Import</span>
     </button>
   </div>
   <div id="rotateRow" class="rotate-row" role="group" aria-label="Rotate image" hidden>
@@ -360,6 +378,56 @@
       <button type="button" id="btnColorUseCancel">Cancel</button>
       <button type="button" id="btnColorApply" class="go">Apply Color</button>
     </div>
+  </div>
+</div>
+
+<!-- Import Image Sheet (reachable via More > Import while editing) -->
+<div id="importSheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="importTitle" hidden>
+  <div class="sheet-inner">
+    <div class="sheet-head">
+      <h2 id="importTitle">Import image</h2>
+      <button type="button" id="btnImportClose">Close</button>
+    </div>
+    <p class="sheet-desc">Opening or closing this panel leaves your current image unchanged. You will be asked before replacing it.</p>
+
+    <div class="import-actions">
+      <button type="button" id="impBtnPaste" class="go big-btn">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/></svg>
+        <span>Paste Image</span>
+      </button>
+
+      <div id="impPasteBoxWrap" class="paste-box-wrap" hidden>
+        <p class="paste-box-label">Clipboard access was blocked or unavailable. Press and hold inside the box below, then choose <strong>Paste</strong>:</p>
+        <div id="impPasteBox" class="paste-box" contenteditable="true" role="textbox" aria-label="Press and hold here, then choose Paste" spellcheck="false" data-placeholder="Press and hold → Paste"></div>
+        <p id="impPasteStatus" class="import-msg" role="status" aria-live="polite" hidden></p>
+      </div>
+
+      <div class="file-row">
+        <label class="btn big-btn" for="impFilePhotos">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
+          <span>Photos</span>
+          <input id="impFilePhotos" type="file" accept="image/*" class="sr-only">
+        </label>
+        <label class="btn big-btn" for="impFileDocs">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>
+          <span>Files</span>
+          <input id="impFileDocs" type="file" accept=".png,.jpg,.jpeg,.webp,.heic,.heif,image/png,image/jpeg,image/webp,image/heic,image/heif" class="sr-only">
+        </label>
+      </div>
+    </div>
+
+    <form id="impUrlForm" class="url-block" novalidate>
+      <div class="url-field-row">
+        <input id="impUrlInput" type="url" inputmode="url" placeholder="https:// image link" aria-label="Image link URL" autocomplete="off" spellcheck="false">
+        <button type="button" id="impBtnClearUrl" class="url-clear-btn" aria-label="Clear link" title="Clear link">×</button>
+      </div>
+      <div class="url-btn-row">
+        <button type="button" id="impBtnPasteUrl">Paste Link</button>
+        <button type="submit" id="impBtnOpenUrl" class="go">Open</button>
+        <button type="button" id="impBtnCancelUrl" class="danger-btn" hidden>Cancel</button>
+      </div>
+      <p id="impUrlStatus" class="import-msg" role="status" aria-live="polite" hidden></p>
+    </form>
   </div>
 </div>
 
