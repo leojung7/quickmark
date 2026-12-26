@@ -542,10 +542,10 @@ button svg, .btn svg {
 }
 
 .swatch {
-  width: 38px;
-  height: 38px;
-  min-width: 38px;
-  min-height: 38px;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
   padding: 0;
   border-radius: 50%;
   background: var(--sw);
@@ -1104,7 +1104,7 @@ button svg, .btn svg {
 .picker-values label { flex: 1; min-width: 0; font-size: 12px; }
 .picker-values input { display: block; width: 100%; min-width: 0; font-size: 12px; padding: 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg-soft); color: var(--ink); user-select: text; }
 .picker-actions button { flex: 1; font-size: 12px; padding: 4px; }
-/* Effective mobile hit areas */
-.swatch { width: 44px; height: 44px; min-width: 44px; min-height: 44px; }
-#selActions button, .list-item button, .seg button, .sheet-head button, .crop-actions button, .preset-row button, .banner-btn, .link-btn, #zoomPill { min-height: 44px; }
-.list-item button, #zoomPill { min-width: 44px; }
+
+/* Restore effective touch targets for mobile. */
+#selActions button,.list-item button,.seg button,.sheet-head button,.crop-actions button,.preset-row button,.banner-btn,.link-btn,#zoomPill { min-height:44px; }
+.list-item button,#zoomPill { min-width:44px; }

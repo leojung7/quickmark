@@ -697,6 +697,7 @@
     activeUrlUi = null;
     activeImport = null;
     try { ctrl?.abort(); } catch {}
+    if (!$('confirmSheet').hidden && $('confirmTitle').textContent === 'Replace current image?') $('btnConfirmNo').click();
     if (ui) {
       ui.setLoading(false);
       if (message) setImportMsg(ui.statusEl, message, '');
@@ -1869,16 +1870,18 @@
       try {
         const g=pickerSource().getContext('2d', {willReadFrequently:true});
         const redactions = session.objs.filter(o=>o.t==='redact').map(o=>box(o));
-        const mask = document.createElement('canvas'); mask.width=x1-x0; mask.height=y1-y0;
-        const mg=mask.getContext('2d',{willReadFrequently:true});
-        mg.fillStyle='#fff';
-        for(const [rx,ry,rw,rh] of redactions) mg.fillRect(rx-x0,ry-y0,rw,rh);
+        let mg = null;
+        if (redactions.length) {
+          const mask = document.createElement('canvas'); mask.width=x1-x0; mask.height=y1-y0;
+          mg=mask.getContext('2d',{willReadFrequently:true});
+          mg.fillStyle='#fff';
+          for(const [rx,ry,rw,rh] of redactions) mg.fillRect(rx-x0,ry-y0,rw,rh);
+        }
         for(let y=y0; y<y1; y+=64) {
           if (job!==pickerJob || !pickerActive) return;
           const h=Math.min(64,y1-y), data=g.getImageData(x0,y,x1-x0,h).data;
-          const blocked=redactions.length ? mg.getImageData(0,y-y0,x1-x0,h).data : null;
+          const blocked=mg ? mg.getImageData(0,y-y0,x1-x0,h).data : null;
           for(let row=0;row<h;row++) for(let col=0;col<x1-x0;col++) {
-            const px=x0+col, py=y+row;
             const i=(row*(x1-x0)+col)*4;
             if(blocked && blocked[i+3]) continue;
             const alpha=data[i+3]/255;
@@ -1923,7 +1926,7 @@
     $('pickerCopyRgb').onclick=()=>copyPickerValue('pickerRgb');
     $('pickerUse').onclick=()=>{
       if(!pickerResult) return;
-      color=customColor=pickerResult.toLowerCase();
+      color=customColor=customColorDraft=pickerResult.toLowerCase();
       try { localStorage.setItem(CUSTOM_COLOR_KEY,customColor); } catch {}
       // Never recolor an existing selection.
       closePicker(); selId=null; updateUIState(); draw();
@@ -3243,6 +3246,7 @@
   $('btnDownloadImg').onclick = doDownloadImage;
 
   async function clearAllWork() {
+    cancelActiveUrlLoad();
       if (!imgCanvas) {
         if(pickerActive) closePicker();
         cancelActiveUrlLoad();
@@ -3406,7 +3410,6 @@
         const imgSrc = extractImgSrcFromHtml(html);
         if (imgSrc) {
           e.preventDefault();
-          input.value = imgSrc;
           setImportMsg(msgEl, '', '');
           await loadFromUrl(imgSrc, ui);
           return;
@@ -3417,7 +3420,6 @@
       const text = (cd.getData('text/plain') || cd.getData('text') || '').trim();
       if (isSafeImageLink(text)) {
         e.preventDefault();
-        input.value = text;
         setImportMsg(msgEl, '', '');
         await loadFromUrl(text, ui);
         return;
@@ -3467,7 +3469,6 @@
             const html = await (await item.getType('text/html')).text();
             const src = extractImgSrcFromHtml(html);
             if (src) {
-              input.value = src;
               await loadFromUrl(src, ui);
               return;
             }
@@ -3479,7 +3480,6 @@
           if (item.types.includes('text/plain')) {
             const text = (await (await item.getType('text/plain')).text()).trim();
             if (isSafeImageLink(text)) {
-              input.value = text;
               await loadFromUrl(text, ui);
               return;
             }
@@ -3558,7 +3558,7 @@
 
   // Keyboard shortcuts
   addEventListener('keydown', (e) => {
-    if (e.target && e.target.matches && e.target.matches('input,textarea')) return;
+    if (e.target && e.target.matches && e.target.matches('input,textarea,[contenteditable="true"]')) return;
     const mod = e.metaKey || e.ctrlKey;
 
     if (e.key === 'Escape') {
