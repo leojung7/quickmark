@@ -19,10 +19,11 @@
 
   const COLORS = ['#e5232b', '#1557d6', '#ffd60a', '#16a34a', '#111827', '#ffffff'];
   const PRESET_COLOR_SET = new Set(COLORS.map((c) => c.toLowerCase()));
-  const MORE_TOOLS = new Set(['text', 'highlight', 'eraser', 'rect', 'arrow', 'line']);
+  const MORE_TOOLS = new Set(['text', 'highlight', 'eraser', 'redact', 'rect', 'arrow', 'line']);
   const THICK_TOOLS = new Set(['circle', 'rect', 'arrow', 'line', 'pen', 'highlight']);
   const TOOL_LABELS = {
     select: 'Select',
+    move: 'Move',
     circle: 'Circle',
     note: 'Note',
     text: 'Text',
@@ -30,7 +31,7 @@
     pen: 'Pen',
     highlight: 'Highlight',
     eraser: 'Eraser',
-    rect: 'Rect',
+    rect: 'Rectangle',
     arrow: 'Arrow',
     line: 'Line'
   };
@@ -1770,6 +1771,13 @@
       return;
     }
 
+    // Dedicated Move tool: pan the entire image only; never select, move, resize, or draw
+    if (tool === 'move') {
+      drag = { kind: 'pan', lastCp: cp };
+      cv.classList.add('panning');
+      return;
+    }
+
     if (tool === 'select') {
       const sel = getSelected();
       if (sel) {
@@ -1802,9 +1810,8 @@
         draw();
         return;
       }
+      // Empty canvas in Select mode: deselect ONLY (never pan — Move handles panning)
       selId = null;
-      drag = { kind: 'pan', lastCp: cp };
-      cv.classList.add('panning');
       updateUIState();
       draw();
       return;
@@ -2605,7 +2612,8 @@
 
   // --- UI State Sync ---
   function setTool(t) {
-    if (t === 'move') t = 'select';
+    // Safely cancel any unfinished gesture without resetting zoom/pan or completed annotations
+    if (drag || cropDrag) cancelActiveDrag();
     if (t !== tool) selId = null;
     tool = t;
     if (t !== 'eraser') eraserCursor = null;
@@ -2619,6 +2627,7 @@
     $('moreLbl').textContent = inMore ? TOOL_LABELS[t] : 'More';
     $('btnMore').setAttribute('aria-label', inMore ? `More tools (${TOOL_LABELS[t]} active)` : 'More tools');
     cv.classList.toggle('select-mode', t === 'select');
+    cv.classList.toggle('move-mode', t === 'move');
     cv.classList.remove('panning', 'moving-obj');
     updateUIState();
     draw();
@@ -2627,6 +2636,9 @@
   function closeMorePanel() {
     $('morePanel').hidden = true;
     $('btnMore').setAttribute('aria-expanded', 'false');
+    $('rotateRow').hidden = true;
+    $('btnRotateMenu').setAttribute('aria-expanded', 'false');
+    $('btnRotateMenu').classList.remove('on');
   }
 
   function closeAllSheets() {
@@ -2655,7 +2667,7 @@
 
     const activeColor = (sel && sel.t !== 'redact') ? sel.c : color;
     const activeNorm = (activeColor || '').toLowerCase();
-    const hideColor = tool === 'redact' && !sel || tool === 'eraser' && !sel || sel?.t === 'redact';
+    const hideColor = tool === 'move' || (tool === 'redact' && !sel) || (tool === 'eraser' && !sel) || sel?.t === 'redact';
     $('colorGroup').hidden = hideColor;
     document.querySelectorAll('[data-c]').forEach((b) => {
       b.setAttribute('aria-pressed', String(b.dataset.c.toLowerCase() === activeNorm));
@@ -2683,8 +2695,11 @@
     } else if (tool === 'eraser') {
       hint.textContent = 'Drag or tap marks to remove';
       hint.hidden = false;
+    } else if (tool === 'move') {
+      hint.textContent = 'Drag to pan · Pinch to zoom';
+      hint.hidden = false;
     } else if (tool === 'select' && !sel) {
-      hint.textContent = 'Tap mark to select & edit; drag canvas to pan';
+      hint.textContent = 'Tap mark to select & edit';
       hint.hidden = false;
     } else if (tool === 'select' && sel) {
       hint.textContent = 'Drag mark to move · Drag corners to resize';
@@ -2786,6 +2801,12 @@
   $('btnCropCancel').onclick = () => exitCropMode(false);
   $('btnCropApply').onclick = () => exitCropMode(true);
 
+  $('btnRotateMenu').onclick = () => {
+    const opening = $('rotateRow').hidden;
+    $('rotateRow').hidden = !opening;
+    $('btnRotateMenu').setAttribute('aria-expanded', String(opening));
+    $('btnRotateMenu').classList.toggle('on', opening);
+  };
   $('btnRotCCW').onclick = () => { rotateImage(-1); };
   $('btnRotCW').onclick = () => { rotateImage(1); };
 
