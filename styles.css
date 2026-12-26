@@ -1091,3 +1091,20 @@ button svg, .btn svg {
     animation: none !important;
   }
 }
+
+/* Image sampling controls: fixed, compact, and does not intercept canvas gestures outside panel. */
+.picker-panel { position: fixed; top: calc(62px + env(safe-area-inset-top)); left: 8px; right: 8px; max-width: 440px; margin: auto; z-index: 20; background: var(--bg-elev); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); padding: 10px; max-height: 40dvh; overflow-y: auto; }
+.picker-head, .picker-modes, .picker-actions { display: flex; gap: 6px; align-items: center; }
+.picker-head { justify-content: space-between; }
+.picker-modes button { flex: 1; }
+.picker-modes [aria-pressed="true"] { background: var(--go); color: var(--go-ink); }
+#pickerStatus { margin: 6px 0; font-size: 13px; overflow-wrap: anywhere; }
+.picker-swatch { height: 32px; border: 1px solid var(--line); border-radius: 6px; }
+.picker-values { display: flex; gap: 6px; margin: 6px 0; }
+.picker-values label { flex: 1; min-width: 0; font-size: 12px; }
+.picker-values input { display: block; width: 100%; min-width: 0; font-size: 12px; padding: 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg-soft); color: var(--ink); user-select: text; }
+.picker-actions button { flex: 1; font-size: 12px; padding: 4px; }
+/* Effective mobile hit areas */
+.swatch { width: 44px; height: 44px; min-width: 44px; min-height: 44px; }
+#selActions button, .list-item button, .seg button, .sheet-head button, .crop-actions button, .preset-row button, .banner-btn, .link-btn, #zoomPill { min-height: 44px; }
+.list-item button, #zoomPill { min-width: 44px; }

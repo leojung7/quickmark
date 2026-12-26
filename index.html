@@ -160,6 +160,9 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
       <span>Theme</span>
     </button>
+      <button type="button" id="btnPicker" class="tool-btn" aria-label="Sample image colors">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4l6 6M9 15l-4 4 4-1 10-10-3-3L6 15z"/></svg><span>Color Picker</span>
+      </button>
     <button type="button" id="btnImportPanel" class="tool-btn" aria-label="Import image">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
       <span>Import</span>
@@ -237,6 +240,19 @@
   </button>
 </nav>
 
+  <section id="pickerPanel" class="picker-panel" aria-label="Image color picker" hidden>
+    <div class="picker-head"><strong>Image Color Picker</strong><button type="button" id="btnPickerClose">Close</button></div>
+    <div class="picker-modes" role="group" aria-label="Sampling mode">
+      <button type="button" id="pickerPoint" aria-pressed="true">Point</button>
+      <button type="button" id="pickerArea" aria-pressed="false">Average Area</button>
+    </div>
+    <p id="pickerStatus" role="status" aria-live="polite">Tap the image to sample.</p>
+    <div id="pickerResult" hidden>
+      <div id="pickerSwatch" class="picker-swatch" aria-label="Sampled color"></div>
+      <div class="picker-values"><label>HEX <input id="pickerHex" readonly aria-label="Sampled HEX color"></label><label>RGB <input id="pickerRgb" readonly aria-label="Sampled RGB color"></label></div>
+      <div class="picker-actions"><button type="button" id="pickerCopyHex">Copy HEX</button><button type="button" id="pickerCopyRgb">Copy RGB</button><button type="button" id="pickerUse" class="go">Use Color</button></div>
+    </div>
+  </section>
 <div id="toast" role="status" aria-live="polite" hidden></div>
 
 <!-- Note / Text Editor Sheet -->

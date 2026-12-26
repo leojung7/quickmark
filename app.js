@@ -77,12 +77,16 @@
   let drag = null;
   let pinch = null;
   let eraserCursor = null;
+  let pickerActive = false, pickerMode = 'point', pickerPrevTool = 'select';
+  let pickerDrag = null, pickerCanvas = null, pickerJob = 0, pickerResult = null;
 
   // Async guards & persistence
   let loadSeq = 0;
   let importReqSeq = 0;
   let activeUrlCtrl = null;
   let activeUrlUi = null;
+  let activeImport = null; // Tracks decoding and confirmation as well as downloads
+  let clearGeneration = 0;
   let renderSeq = 0;
   let readyBlob = null;
   let readyBlobKey = -1;
@@ -685,13 +689,14 @@
   }
 
   function cancelActiveUrlLoad(message = '') {
-    if (!activeUrlCtrl) return;
+    if (!activeUrlCtrl && !activeImport) return;
     importReqSeq++;
     const ctrl = activeUrlCtrl;
-    const ui = activeUrlUi;
+    const ui = activeUrlUi || activeImport?.ui;
     activeUrlCtrl = null;
     activeUrlUi = null;
-    try { ctrl.abort(); } catch {}
+    activeImport = null;
+    try { ctrl?.abort(); } catch {}
     if (ui) {
       ui.setLoading(false);
       if (message) setImportMsg(ui.statusEl, message, '');
@@ -701,9 +706,10 @@
   async function loadImageBlob(blob, filename = '', opts = {}) {
     const statusEl = opts.statusEl || null;
     const reqSeq = opts.reqSeq !== undefined ? opts.reqSeq : null;
-    const isStale = () => reqSeq !== null && reqSeq !== importReqSeq;
+    const generation = clearGeneration;
+    const isStale = () => (reqSeq !== null && reqSeq !== importReqSeq) || generation !== clearGeneration;
 
-    if (!blob) return false;
+    if (!blob || isStale()) return false;
     const type = (blob.type || '').toLowerCase();
     const fail = (msg) => {
       if (statusEl) setImportMsg(statusEl, msg, 'err');
@@ -720,7 +726,7 @@
 
     // Decode BEFORE touching the current session, undo history, timers, or confirmation prompt.
     // A failed, cancelled, or outdated import must never alter existing work.
-    if (statusEl) setImportMsg(statusEl, 'Opening image…', 'loading');
+    if (statusEl) setImportMsg(statusEl, 'Decoding image…', 'loading');
     else toast('Opening image…', 6000);
 
     let decoded;
@@ -754,7 +760,8 @@
     }
 
     if (imgCanvas) {
-      const ok = await askConfirm(
+        if (statusEl) setImportMsg(statusEl, 'Ready to replace. Awaiting confirmation…', 'loading');
+        const ok = await askConfirm(
         'Replace current image?',
         'This will clear your current image, annotations, and undo history.',
         'Replace',
@@ -767,6 +774,7 @@
       }
     }
 
+    if (pickerActive) closePicker();
     // Atomic session commit — only reached after decode succeeded and user confirmed
     loadSeq++;
     renderSeq++;
@@ -830,7 +838,7 @@
   async function loadFromUrl(raw, ui) {
     const statusEl = ui?.statusEl || $('urlStatus');
     const u = String(raw || '').trim();
-    if (activeUrlCtrl) return; // Prevent duplicate concurrent requests
+    if (activeImport) return; // Prevent duplicate concurrent requests
 
     if (!u) {
       setImportMsg(statusEl, `Enter an https:// image link first. ${IMPORT_FALLBACK_HINT}`, 'err');
@@ -843,8 +851,9 @@
         return;
       }
       const myReq = ++importReqSeq;
-      try {
-        const res = dataUrlToBlob(u);
+        activeImport = { ui };
+        try {
+          const res = dataUrlToBlob(u);
         if (res.size > MAX_URL_BYTES) {
           setImportMsg(statusEl, `That embedded image is larger than 25 MB. ${IMPORT_FALLBACK_HINT}`, 'err');
           return;
@@ -855,9 +864,9 @@
       } catch {
         setImportMsg(statusEl, `Could not decode that image data link. ${IMPORT_FALLBACK_HINT}`, 'err');
       } finally {
-        if (myReq === importReqSeq) ui?.setLoading(false);
-      }
-      return;
+        if (myReq === importReqSeq) { ui?.setLoading(false); activeImport = null; }
+        }
+        return;
     }
 
     let parsed;
@@ -877,7 +886,8 @@
     let timedOut = false;
     activeUrlCtrl = ac;
     activeUrlUi = ui || null;
-    ui?.setLoading(true);
+      activeImport = { ui };
+      ui?.setLoading(true);
     setImportMsg(statusEl, 'Loading image from link…', 'loading');
 
     const tId = setTimeout(() => {
@@ -925,9 +935,9 @@
       const blob = await readResponseWithCap(resp, MAX_URL_BYTES, mime);
       if (myReq !== importReqSeq) return;
 
-      activeUrlCtrl = null;
-      activeUrlUi = null;
-      await loadImageBlob(blob, parsed.pathname.split('/').pop() || 'link-image', { statusEl, reqSeq: myReq });
+      // Retain activeImport so Cancel still invalidates decoding/confirmation.
+        activeUrlCtrl = null;
+        await loadImageBlob(blob, parsed.pathname.split('/').pop() || 'link-image', { statusEl, reqSeq: myReq });
     } catch (e) {
       if (myReq !== importReqSeq) return;
       if (e && e.name === 'AbortError') {
@@ -951,11 +961,10 @@
         activeUrlCtrl = null;
         activeUrlUi = null;
       }
-      if (myReq === importReqSeq) ui?.setLoading(false);
+      if (myReq === importReqSeq) { ui?.setLoading(false); activeImport = null; activeUrlUi = null; }
+      }
     }
-  }
-
-  function dataUrlToBlob(dataUrl) {
+    function dataUrlToBlob(dataUrl) {
     const idx = dataUrl.indexOf(',');
     if (idx === -1) throw new Error('bad data url');
     const meta = dataUrl.slice(0, idx);
@@ -1521,11 +1530,17 @@
       }
     }
 
-    ctx.restore();
-    updateZoomPill();
-  }
-
-  function cropHandles(c) {
+    if (pickerActive && pickerDrag?.kind === 'area') {
+        const a = pickerDrag.start, b = pickerDrag.end;
+        ctx.save(); ctx.strokeStyle = '#00d4ff'; ctx.lineWidth = 2 / view.s;
+        ctx.setLineDash([6 / view.s, 4 / view.s]);
+        ctx.strokeRect(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(b[0]-a[0]), Math.abs(b[1]-a[1]));
+        ctx.restore();
+      }
+      ctx.restore();
+      updateZoomPill();
+    }
+    function cropHandles(c) {
     return [
       { k: 'nw', x: c.x, y: c.y },
       { k: 'n', x: c.x + c.w / 2, y: c.y },
@@ -1802,6 +1817,117 @@
     $('resizePreview').textContent = `Export size: ${w} × ${h} px (${mp} MP)${warn}`;
   }
 
+    // --- Image pixel sampler: never read annotation overlays or redacted source pixels ---
+    function pickerStatus(msg) { $('pickerStatus').textContent = msg; }
+    function pickerRedacted(x, y) {
+      return session.objs.some(o => o.t === 'redact' && (() => {
+        const [a,b,w,h] = box(o); return x >= a && x < a+w && y >= b && y < b+h;
+      })());
+    }
+    function pickerInFrame(x, y) {
+      const f = session.transform.crop;
+      return x >= f.x && y >= f.y && x < f.x+f.w && y < f.y+f.h;
+    }
+    function pickerSource() {
+      if (pickerCanvas) return pickerCanvas;
+      const rs = curRotSize();
+      const c = document.createElement('canvas'); c.width = rs.w; c.height = rs.h;
+      const g = c.getContext('2d', { willReadFrequently: true });
+      drawRotatedBaseImage(g); pickerCanvas = c; return c;
+    }
+    function releasePickerSource() { if (pickerCanvas) releaseCanvas(pickerCanvas); pickerCanvas = null; }
+    function showPickerResult(r,g,b) {
+      const hex = rgbToHex(r,g,b).toUpperCase();
+      pickerResult = hex;
+      $('pickerSwatch').style.background = hex;
+      $('pickerHex').value = hex;
+      $('pickerRgb').value = `rgb(${r}, ${g}, ${b})`;
+      $('pickerResult').hidden = false;
+      pickerStatus('');
+    }
+    function samplePoint(p) {
+      if (!pickerActive || !imgCanvas) return;
+      const x = Math.floor(p[0]), y = Math.floor(p[1]);
+      if (!pickerInFrame(x,y)) { pickerStatus('Touch inside the image.'); return; }
+      if (pickerRedacted(x,y)) { pickerResult = null; $('pickerResult').hidden = true; pickerStatus('Redacted area'); return; }
+      try {
+        const d = pickerSource().getContext('2d', {willReadFrequently:true}).getImageData(x,y,1,1).data;
+        if (!d[3]) { pickerResult = null; $('pickerResult').hidden = true; pickerStatus('Transparent pixel'); return; }
+        showPickerResult(d[0],d[1],d[2]);
+      } catch { pickerStatus('Unable to read image pixels in this browser.'); }
+    }
+    async function sampleArea(a,b) {
+      const job = ++pickerJob;
+      const f = session.transform.crop;
+      const x0 = Math.max(f.x, Math.floor(Math.min(a[0],b[0])));
+      const y0 = Math.max(f.y, Math.floor(Math.min(a[1],b[1])));
+      const x1 = Math.min(f.x+f.w, Math.ceil(Math.max(a[0],b[0])));
+      const y1 = Math.min(f.y+f.h, Math.ceil(Math.max(a[1],b[1])));
+      if (x1<=x0 || y1<=y0) { pickerStatus('Drag a rectangle inside the image.'); return; }
+      pickerStatus('Calculating average…');
+      let sr=0,sg=0,sb=0,weight=0;
+      try {
+        const g=pickerSource().getContext('2d', {willReadFrequently:true});
+        const redactions = session.objs.filter(o=>o.t==='redact').map(o=>box(o));
+        const mask = document.createElement('canvas'); mask.width=x1-x0; mask.height=y1-y0;
+        const mg=mask.getContext('2d',{willReadFrequently:true});
+        mg.fillStyle='#fff';
+        for(const [rx,ry,rw,rh] of redactions) mg.fillRect(rx-x0,ry-y0,rw,rh);
+        for(let y=y0; y<y1; y+=64) {
+          if (job!==pickerJob || !pickerActive) return;
+          const h=Math.min(64,y1-y), data=g.getImageData(x0,y,x1-x0,h).data;
+          const blocked=redactions.length ? mg.getImageData(0,y-y0,x1-x0,h).data : null;
+          for(let row=0;row<h;row++) for(let col=0;col<x1-x0;col++) {
+            const px=x0+col, py=y+row;
+            const i=(row*(x1-x0)+col)*4;
+            if(blocked && blocked[i+3]) continue;
+            const alpha=data[i+3]/255;
+            if(!alpha) continue;
+            sr+=data[i]*alpha; sg+=data[i+1]*alpha; sb+=data[i+2]*alpha; weight+=alpha;
+          }
+          await new Promise(resolve=>setTimeout(resolve,0));
+        }
+        if(job!==pickerJob || !pickerActive) return;
+        if(!weight) { pickerResult=null; $('pickerResult').hidden=true; pickerStatus('No available colors to sample.'); return; }
+        showPickerResult(Math.round(sr/weight),Math.round(sg/weight),Math.round(sb/weight));
+      } catch { pickerStatus('Unable to calculate colors in this browser.'); }
+    }
+    function closePicker() {
+      ++pickerJob; pickerActive=false; pickerDrag=null; releasePickerSource();
+      $('pickerPanel').hidden=true; $('btnPicker').classList.remove('on');
+      setTool(pickerPrevTool); draw();
+    }
+    function openPicker() {
+      if(!imgCanvas) { toast('Import an image first.'); return; }
+      closeMorePanel(); pickerPrevTool=tool; setTool('select');
+      pickerActive=true; pickerMode='point'; pickerDrag=null; pickerResult=null;
+      $('pickerResult').hidden=true; $('pickerPanel').hidden=false;
+      $('pickerPoint').setAttribute('aria-pressed','true');
+      $('pickerArea').setAttribute('aria-pressed','false');
+      pickerStatus('Tap the image to sample a pixel.');
+    }
+    $('btnPicker').onclick=openPicker;
+    $('btnPickerClose').onclick=closePicker;
+    for(const [id,mode] of [['pickerPoint','point'],['pickerArea','area']]) {
+      $(id).onclick=()=>{ pickerMode=mode; ++pickerJob; pickerDrag=null;
+        $('pickerPoint').setAttribute('aria-pressed',String(mode==='point'));
+        $('pickerArea').setAttribute('aria-pressed',String(mode==='area'));
+        pickerStatus(mode==='point'?'Tap or drag to sample a pixel.':'Drag a rectangle to average colors.'); draw(); };
+    }
+    async function copyPickerValue(id) {
+      const text=$(id).value;
+      try { await navigator.clipboard.writeText(text); pickerStatus('Copied '+text); }
+      catch { $(id).focus(); $(id).select(); pickerStatus('Copy blocked. Select and copy the value manually.'); }
+    }
+    $('pickerCopyHex').onclick=()=>copyPickerValue('pickerHex');
+    $('pickerCopyRgb').onclick=()=>copyPickerValue('pickerRgb');
+    $('pickerUse').onclick=()=>{
+      if(!pickerResult) return;
+      color=customColor=pickerResult.toLowerCase();
+      try { localStorage.setItem(CUSTOM_COLOR_KEY,customColor); } catch {}
+      // Never recolor an existing selection.
+      closePicker(); selId=null; updateUIState(); draw();
+    };
   // --- Pointer Event Arbitration ---
   function twoPointers() {
     const arr = [...pts.values()];
@@ -1883,9 +2009,9 @@
     ptrMeta.clear();
     pinch = null;
     if (drag) cancelActiveDrag();
-  }
-
-  // Track pointer types so ghost touch IDs left behind by iOS WebKit interruptions can be purged safely
+      if(pickerActive) { pickerDrag=null; ++pickerJob; }
+    }
+    // Track pointer types so ghost touch IDs left behind by iOS WebKit interruptions can be purged safely
   const ptrMeta = new Map();
 
   // Gold-standard iOS Safari guard: non-passive touchstart/touchmove prevent Safari from hijacking
@@ -1926,7 +2052,8 @@
     // Late second finger cancels stroke/drag and transitions smoothly to pinch/pan
     if (pts.size === 2) {
       cancelActiveDrag();
-      pinch = twoPointers();
+        if(pickerActive) { pickerDrag=null; ++pickerJob; }
+        pinch = twoPointers();
       logPtr('pinch:start');
       draw();
       return;
@@ -1934,8 +2061,13 @@
     if (pts.size > 2) return;
 
     const p = toRot(cp);
-
-    // Crop mode handling
+      if (pickerActive) {
+        pickerDrag = {kind:pickerMode, start:p, end:p};
+        if(pickerMode==='point') samplePoint(p);
+        else draw();
+        return;
+      }
+      // Crop mode handling
     if (cropMode && cropDraft) {
       const rs = curRotSize();
       const hit = cropHandles(cropDraft).find((h) => Math.hypot(p[0] - h.x, p[1] - h.y) <= 28 / view.s);
@@ -2090,8 +2222,12 @@
     }
 
     const p = toRot(cp);
-
-    if (cropMode && cropDrag) {
+      if (pickerActive && pickerDrag) {
+        pickerDrag.end=p;
+        if(pickerMode==='point') samplePoint(p); else draw();
+        return;
+      }
+      if (cropMode && cropDrag) {
       const { k, orig, start, rs } = cropDrag;
       if (k === 'pan') {
         view.x += cp[0] - cropDrag.lastCp[0];
@@ -2188,6 +2324,11 @@
     pts.delete(e.pointerId);
     ptrMeta.delete(e.pointerId);
     if (pts.size < 2) pinch = null;
+      if(pickerActive && pickerDrag) {
+        const d=pickerDrag; pickerDrag=null;
+        if(!isCancel && d.kind==='area') sampleArea(d.start,d.end);
+        draw(); return;
+      }
     if (!pts.size) requestAnimationFrame(onStageResize);
     logPtr(isCancel ? 'pcancel' : 'pup', `id=${e.pointerId}`);
 
@@ -2824,7 +2965,8 @@
 
   // --- UI State Sync ---
   function setTool(t) {
-    // Safely cancel any unfinished gesture without resetting zoom/pan or completed annotations
+      if (pickerActive && t !== 'select') closePicker();
+      // Safely cancel any unfinished gesture without resetting zoom/pan or completed annotations
     if (drag || cropDrag) cancelActiveDrag();
     pts.clear();
     ptrMeta.clear();
@@ -2862,7 +3004,8 @@
     $('listSheet').hidden = true;
     $('colorSheet').hidden = true;
     $('importSheet').hidden = true;
-    $('confirmSheet').hidden = true;
+      if(pickerActive) closePicker();
+      $('confirmSheet').hidden = true;
   }
 
   function updateUIState() {
@@ -3100,7 +3243,10 @@
   $('btnDownloadImg').onclick = doDownloadImage;
 
   async function clearAllWork() {
-    if (!imgCanvas) {
+      if (!imgCanvas) {
+        if(pickerActive) closePicker();
+        cancelActiveUrlLoad();
+        importReqSeq++; clearGeneration++; loadSeq++;
       clearDB();
       toast('Saved local data cleared.');
       return;
@@ -3112,7 +3258,10 @@
       true
     );
     if (!ok) return;
-    loadSeq++;
+      if(pickerActive) closePicker();
+      cancelActiveUrlLoad();
+      importReqSeq++; clearGeneration++;
+      loadSeq++;
     renderSeq++;
     clearTimeout(readyTimer);
     clearTimeout(saveTimer);
@@ -3404,7 +3553,7 @@
   stage.addEventListener('drop', (e) => {
     e.preventDefault();
     const f = [...(e.dataTransfer?.files || [])].find((x) => x.type.startsWith('image/') || /\.(png|jpe?g|webp|heic|heif)$/i.test(x.name));
-    if (f) loadImageBlob(f, f.name);
+    if (f) { cancelActiveUrlLoad(); const req = ++importReqSeq; loadImageBlob(f, f.name, { reqSeq: req }); }
   });
 
   // Keyboard shortcuts
@@ -3414,7 +3563,8 @@
 
     if (e.key === 'Escape') {
       if (!$('importSheet').hidden) { closeImportSheet(); return; }
-      if (!$('colorSheet').hidden) { closeColorSheet(); return; }
+      if (pickerActive) { closePicker(); return; }
+        if (!$('colorSheet').hidden) { closeColorSheet(); return; }
       if (!$('editorSheet').hidden) { $('btnEditorCancel').click(); return; }
       if (!$('exportSheet').hidden) { closeExportSheet(); return; }
       if (!$('resizeSheet').hidden) { $('resizeSheet').hidden = true; return; }
