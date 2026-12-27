@@ -1975,14 +1975,14 @@
     }
     function closePicker() {
       resetPickerResult(); pickerActive=false; pickerDrag=null; releasePickerSource();
-      $('pickerPanel').hidden=true; $('btnPicker').classList.remove('on');
+      $('pickerPanel').hidden=true; $('btnPicker').classList.remove('on'); $('c').classList.remove('picking');
       setTool(pickerPrevTool); draw();
     }
     function openPicker() {
       if(!imgCanvas) { toast('Import an image first.'); return; }
       closeMorePanel(); pickerPrevTool=tool; setTool('select');
       pickerActive=true; pickerMode='point'; pickerDrag=null; resetPickerResult();
-      $('pickerPanel').hidden=false;
+      $('pickerPanel').hidden=false; $('c').classList.add('picking');
       $('pickerPoint').setAttribute('aria-pressed','true');
       $('pickerArea').setAttribute('aria-pressed','false');
       pickerStatus('Tap the image to sample a pixel.');

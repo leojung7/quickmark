@@ -10,7 +10,7 @@
     return { c2pa, anchors: pems.join('\n') };
   })().catch((e) => { sdk = null; throw e; }));
 
-  const ICON = { generated: 'AI', edited: '●', recorded: '●', possible: '⚠', none: '?', invalid: '✕', unknown: '○', error: '!', unavailable: '?', idle: '', busy: '' };
+  const ICON = { generated: 'AI', edited: '●', recorded: '●', possible: '⚠', none: '', invalid: '✕', unknown: '○', error: '!', unavailable: '', idle: '', busy: '' };
   const NOTE = 'Copied images and screenshots often lose this information. This does not show the image is real or human-made.';
   const NONE = 'No verifiable AI information found.';
   function show(kind, title, rows = {}, why = '') {
@@ -27,6 +27,28 @@
     }));
   }
   const table = (cred, gen, edit, soft) => ({ 'Content Credentials': cred, 'AI generation': gen, 'AI editing': edit, 'Editing software': soft });
+  const NO_RECORD = 'No record in this file';
+
+  // Camera and software names from JPEG EXIF. Anyone can edit these, so they are context only.
+  async function exif(blob) {
+    const out = {};
+    try {
+      const v = new DataView(await blob.slice(0, 262144).arrayBuffer());
+      if (v.getUint16(0) !== 0xffd8) return out;
+      for (let i = 2; i + 10 < v.byteLength && v.getUint8(i) === 0xff; i += 2 + v.getUint16(i + 2)) {
+        if (v.getUint16(i) !== 0xffe1 || v.getUint32(i + 4) !== 0x45786966) continue;
+        const t = i + 10, le = v.getUint16(t) === 0x4949, d = t + v.getUint32(t + 4, le);
+        for (let k = 0, n = v.getUint16(d, le); k < n; k++) {
+          const e = d + 2 + k * 12, key = { 271: 'make', 272: 'model', 305: 'software' }[v.getUint16(e, le)];
+          if (!key || v.getUint16(e + 2, le) !== 2) continue;
+          const len = v.getUint32(e + 4, le), at = len > 4 ? t + v.getUint32(e + 8, le) : e + 8;
+          out[key] = new TextDecoder().decode(new Uint8Array(v.buffer, at, Math.min(len, 80))).replace(/\0.*$/s, '').trim();
+        }
+        break;
+      }
+    } catch {}
+    return out;
+  }
 
   // Reads what the credential says. Only call it "verified" for a Trusted store.
   function read(store) {
@@ -50,10 +72,13 @@
     return { generated, aiEdited, edited, software: [...software].join(', ') || 'Not recorded' };
   }
 
-  function unverified(findings, cred) {
+  function unverified(findings, cred, info = {}) {
     const gen = findings.some((f) => /AI-generat|Generator|source-type|source type/.test(f));
     const soft = findings.some((f) => /Editing/.test(f));
-    const rows = table(cred, gen ? 'Possible (unverified metadata)' : 'Unknown', 'Unknown', soft ? 'Editing software or history recorded (unverified)' : 'Unknown');
+    const camera = [info.make, info.model].filter(Boolean).join(' ');
+    const rows = table(cred, gen ? 'Possible (unverified metadata)' : NO_RECORD, NO_RECORD,
+      info.software ? info.software + ' (unverified)' : soft ? 'Editing history recorded (unverified)' : NO_RECORD);
+    if (camera) rows['Camera'] = camera + ' (unverified, not proof of a real photo)';
     if (findings.length) rows['Found in file'] = findings.join('; ');
     if (gen) show('possible', 'Possible AI involvement (unverified)', rows, 'Metadata can be added or changed by anyone, so this is only a hint.');
     else show('none', NONE, rows, NOTE);
@@ -61,18 +86,20 @@
 
   async function inspect(blob, findings) {
     const mine = ++token;
+    let info = {};
     try {
       show('busy', 'Reading image metadata…');
       const text = new TextDecoder('latin1').decode(await blob.arrayBuffer());
+      info = await exif(blob);
       if (mine !== token) return false;
-      if (!/c2pa/.test(text)) { unverified(findings, 'None found in this file'); return true; }
+      if (!/c2pa/.test(text)) { unverified(findings, 'None found in this file', info); return true; }
       show('busy', 'Checking Content Credentials…');
       const { c2pa, anchors } = await load();
       const reader = await C2PA.Reader.fromBlob(c2pa, blob.type, blob, new C2PA.Context({
         verify: { verifyTrust: true, remoteManifestFetch: false, ocspFetch: false },
         trust: { trustAnchors: anchors }
       }));
-      if (!reader) { if (mine !== token) return false; unverified(findings, 'No readable credential in this file'); return true; }
+      if (!reader) { if (mine !== token) return false; unverified(findings, 'No readable credential in this file', info); return true; }
       let store;
       try { store = await reader.manifestStore(); } finally { await reader.free(); }
       if (mine !== token) return false;
@@ -95,7 +122,7 @@
     } catch (e) {
       console.warn('AI Check', e);
       if (mine !== token) return false;
-      show('error', 'Check unsuccessful. Verification could not be completed.', table('Not verified', 'Unknown', 'Unknown', 'Unknown'),
+      show('error', 'Check unsuccessful. Verification could not be completed.', table('Not verified', 'Not checked', 'Not checked', 'Not checked'),
         'This says nothing about whether the image was altered. Check your connection, then tap Check again.');
     }
     return true;

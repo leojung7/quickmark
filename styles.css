@@ -1151,7 +1151,6 @@ button svg, .btn svg {
 #ctxbar:not([hidden]) { display: flex; align-items: center; }
 #ctxbar .ctx-scroll { flex: 1; min-width: 0; overflow: hidden; }
 #ctxbar .ctx-group { flex: 0 1 auto; min-width: 0; max-width: 100%; overflow-x: auto; justify-content: safe center; padding: 4px; }
-#btnClues { flex: 0 0 auto; min-width: 44px; min-height: 44px; margin-left: max(6px, env(safe-area-inset-left)); padding: 0 8px; font: 600 13px system-ui; white-space: nowrap; border-radius: 8px; border: 1px solid currentColor; background: transparent; color: inherit; }
 #cluesBadge { margin-left: 4px; }
 [data-result="busy"] #cluesMark, #btnClues[data-result="busy"]::after { content: ""; display: inline-block; width: 12px; height: 12px; margin-left: 4px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: qm-spin .8s linear infinite; }
 @keyframes qm-spin { to { transform: rotate(360deg); } }
@@ -1163,3 +1162,9 @@ button svg, .btn svg {
 #cluesRows { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; }
 #cluesRows dd { margin: 0; overflow-wrap: anywhere; }
 .check-note { font-size: 13px; margin: 4px 0 8px; }
+
+/* Color Picker cursor: eyedropper, hotspot at its tip */
+#c.picking, #c.picking:active { cursor: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20width%3D%2724%27%20height%3D%2724%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M20.7%203.3a2.4%202.4%200%200%200-3.4%200l-3%203-1.2-1.2-1.6%201.6%206.2%206.2%201.6-1.6-1.2-1.2%202.6-3.4a2.4%202.4%200%200%200%200-3.4zM12%208.4%204%2016.4%203%2021l4.6-1%208-8z%27%20fill%3D%27black%27%20stroke%3D%27white%27%20stroke-width%3D%271.5%27%20stroke-linejoin%3D%27round%27/%3E%3C/svg%3E") 3 21, crosshair !important; }
+@media (max-height: 360px) { .ctx-scroll { padding-block: 2px; row-gap: 2px; } }
+#btnClues { padding-inline: 0; }
+@media (max-width: 374px) { #btnClues span { font-size: 10px; letter-spacing: -.2px; text-overflow: clip; } }
