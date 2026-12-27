@@ -1138,3 +1138,11 @@ button svg, .btn svg {
   #topbar .icon-btn .lbl { display: none; }
   #topbar .export-btn { min-width: 64px; flex: 0 0 64px; }
 }
+
+/* Short landscape screens: keep all header actions visible. */
+@media (max-height: 460px) and (orientation: landscape) {
+  #topbar { gap: 2px; padding-inline: 2px; }
+  #topbar .icon-btn { width: 44px; min-width: 44px; flex: 0 0 44px; padding: 0; gap: 0; }
+  #topbar .icon-btn .lbl { display: none; }
+  #topbar .export-btn { width: 64px; min-width: 64px; flex: 0 0 64px; padding: 0 4px; }
+}
