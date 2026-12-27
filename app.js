@@ -3100,7 +3100,7 @@
     const hasImg = !!imgCanvas;
     $('empty').hidden = hasImg;
     $('toolbar').hidden = !hasImg || cropMode;
-    $('ctxbar').hidden = !hasImg || cropMode;
+    $('ctxbar').hidden = !hasImg || cropMode || !(new Set(['circle','note','text','pen','highlight','rect','line','arrow','redact']).has(tool) || !!getSelected() || ctxbarExplicit);
     $('btnUndo').disabled = !hasImg || !past.length || cropMode;
     $('btnRedo').disabled = !hasImg || !future.length || cropMode;
     $('btnFit').disabled = !hasImg;
