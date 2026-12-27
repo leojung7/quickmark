@@ -1168,3 +1168,11 @@ button svg, .btn svg {
 @media (max-height: 360px) { .ctx-scroll { padding-block: 2px; row-gap: 2px; } }
 #btnClues { padding-inline: 0; }
 @media (max-width: 374px) { #btnClues span { font-size: 10px; letter-spacing: -.2px; text-overflow: clip; } }
+
+/* Pin the app to the visible screen so iOS cannot leave it scrolled under the status bar */
+body { position: fixed; inset: 0; height: auto; }
+#topbar, #ctxbar, #toolbar { flex-shrink: 0; touch-action: pan-x pan-y; } /* no page pinch-zoom from the bars */
+/* iOS zooms the whole page when a focused field is under 16px */
+input:not([type="range"]), textarea, select, [contenteditable] { font-size: 16px !important; }
+/* The Replace confirmation must sit above the video and import panels */
+#confirmSheet { z-index: 60; }

@@ -87,6 +87,7 @@
   async function inspect(blob, findings) {
     const mine = ++token;
     let info = {};
+    let timer;
     try {
       show('busy', 'Reading image metadata…');
       const text = new TextDecoder('latin1').decode(await blob.arrayBuffer());
@@ -94,14 +95,16 @@
       if (mine !== token) return false;
       if (!/c2pa/.test(text)) { unverified(findings, 'None found in this file', info); return true; }
       show('busy', 'Checking Content Credentials…');
-      const { c2pa, anchors } = await load();
-      const reader = await C2PA.Reader.fromBlob(c2pa, blob.type, blob, new C2PA.Context({
+      // A stuck download or worker must not leave the spinner running
+      const limit = new Promise((_, no) => { timer = setTimeout(() => { sdk = null; no(Error('timeout')); }, 60000); });
+      const { c2pa, anchors } = await Promise.race([load(), limit]);
+      const reader = await Promise.race([limit, C2PA.Reader.fromBlob(c2pa, blob.type, blob, new C2PA.Context({
         verify: { verifyTrust: true, remoteManifestFetch: false, ocspFetch: false },
         trust: { trustAnchors: anchors }
-      }));
+      }))]);
       if (!reader) { if (mine !== token) return false; unverified(findings, 'No readable credential in this file', info); return true; }
       let store;
-      try { store = await reader.manifestStore(); } finally { await reader.free(); }
+      try { store = await Promise.race([reader.manifestStore(), limit]); } finally { reader.free().catch(() => {}); }
       if (mine !== token) return false;
       const r = read(store), state = store.validation_state;
       const gen = r.generated ? 'Declared' : 'Not declared', edit = r.aiEdited ? 'Declared' : 'Not declared';
@@ -124,7 +127,7 @@
       if (mine !== token) return false;
       show('error', 'Check unsuccessful. Verification could not be completed.', table('Not verified', 'Not checked', 'Not checked', 'Not checked'),
         'This says nothing about whether the image was altered. Check your connection, then tap Check again.');
-    }
+    } finally { clearTimeout(timer); }
     return true;
   }
   window.QMClues = {

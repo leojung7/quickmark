@@ -20,3 +20,6 @@ Content Credentials are signed records of how a file was made or edited. "Verifi
 Privacy: checking happens on the device; images are not uploaded. Importing by link downloads from that website.
 
 Limits: copies, screenshots and restored sessions usually lose or lack the original data. Revocation and remote manifests are not checked. Verification needs HTTPS. Browser support on iOS and Android needs physical-device testing. Verifier: @contentauth/c2pa-web 0.17.3 in vendor/; refresh the trust lists periodically.
+
+## Testing
+`python3 tests/test_static.py` runs static checks only. Mobile layout, clipboard, sharing and keyboard behaviour need physical-device testing.

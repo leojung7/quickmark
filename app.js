@@ -571,17 +571,29 @@
   function validateObjs(list) {
     if (!Array.isArray(list)) return [];
     const validTypes = new Set(['circle', 'rect', 'redact', 'arrow', 'line', 'pen', 'highlight', 'note', 'text']);
-    return list.filter((o) => o && validTypes.has(o.t)).map((o) => {
-      const copy = { ...o, id: o.id || uid() };
-      if (!copy.c) copy.c = '#e5232b';
+    const num = (v) => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= 1e6;
+    const out = [];
+    for (const o of list.slice(0, 2000)) {
+      if (!o || !validTypes.has(o.t)) continue;
+      const copy = { ...o, id: typeof o.id === 'string' && o.id ? o.id : uid() };
+      if (typeof copy.c !== 'string' || !/^#(?:[0-9a-f]{3}){1,2}$/i.test(copy.c)) copy.c = '#e5232b';
       if (THICK_TOOLS.has(copy.t) && !['thin', 'med', 'thick'].includes(copy.th)) copy.th = 'med';
-      if (copy.t === 'circle' || copy.t === 'rect' || copy.t === 'redact') {
-        normalizeBox(copy);
+      if (copy.t === 'pen' || copy.t === 'highlight') {
+        copy.pts = (Array.isArray(copy.pts) ? copy.pts : []).filter((p) => Array.isArray(p) && num(p[0]) && num(p[1])).slice(0, 20000);
+        if (!copy.pts.length) continue;
+      } else if (!num(copy.x) || !num(copy.y)) continue;
+      else if (copy.t === 'note' || copy.t === 'text') {
+        copy.text = typeof copy.text === 'string' ? copy.text.slice(0, 5000) : '';
+        if (!num(copy.w) || copy.w <= 0) copy.w = 300;
+        if (!num(copy.fs) || copy.fs <= 0 || copy.fs > 2000) copy.fs = 32;
+      } else {
+        if (!num(copy.w) || !num(copy.h)) continue;
+        if (copy.t === 'circle' || copy.t === 'rect' || copy.t === 'redact') normalizeBox(copy);
       }
-      if ((copy.t === 'pen' || copy.t === 'highlight') && !Array.isArray(copy.pts)) copy.pts = [];
-      if ((copy.t === 'note' || copy.t === 'text') && typeof copy.text !== 'string') copy.text = '';
-      return copy;
-    });
+      out.push(copy);
+    }
+    if (out.length < list.length) setTimeout(() => toast('Some damaged marks were not restored. Check redactions before sharing.', 6000), 0);
+    return out;
   }
 
   // --- Image Decoding & Memory Cleanup ---
@@ -798,6 +810,7 @@
       );
       if (!ok || isStale()) {
         releaseCanvas(decoded.canvas);
+        checkIntent = false; // replacement declined
         if (statusEl && !isStale()) setImportMsg(statusEl, '', '');
         return false;
       }
@@ -818,6 +831,8 @@
     imgCanvas = decoded.canvas;
     imgBlob = storedBlob;
     originalImportBlob = blob; originalImportAvailable = true;
+    if (document.activeElement?.matches?.('input, textarea, [contenteditable]')) document.activeElement.blur(); // close the keyboard before fitting
+    window.scrollTo(0, 0);
     void runAiCheck(blob);
     imageSourceInfo = opts.sourceInfo || {sourceType:'image',videoFrameTime:null};
     hasActiveEdit = true;
@@ -2624,6 +2639,18 @@
     const keyboardH = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
     $('editorSheet').style.paddingBottom = `${Math.max(10, keyboardH + 10)}px`;
   }
+  // Safari can leave the page scrolled after the keyboard or a paste prompt; put it back
+  function resetPageScroll() {
+    const el = document.activeElement;
+    if (el && el.matches?.('input:not([type="range"]), textarea, [contenteditable]')) return;
+    if (window.scrollX || window.scrollY) window.scrollTo(0, 0);
+  }
+  window.addEventListener('scroll', resetPageScroll, { passive: true });
+  window.addEventListener('focusout', () => setTimeout(resetPageScroll, 100));
+  window.visualViewport?.addEventListener('resize', () => setTimeout(resetPageScroll, 100));
+  // iOS ignores viewport zoom limits; block page pinch outside the canvas
+  document.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
+
   if (window.visualViewport) {
     window.visualViewport.addEventListener('resize', syncEditorViewport);
     window.visualViewport.addEventListener('scroll', syncEditorViewport);
@@ -3516,7 +3543,8 @@
       if (pasteBox.textContent) pasteBox.textContent = '';
     });
 
-    btnPaste.onclick = async () => {
+    let pasting = false;
+    const readClipboard = async () => {
       setImportMsg(pasteStatus, '', '');
       if (!navigator.clipboard || typeof navigator.clipboard.read !== 'function') {
         showPasteBox('Direct Paste Image is not supported here. Use the Paste box below (press and hold → Paste), or choose from Photos / Files.');
@@ -3575,7 +3603,15 @@
       }
     };
 
-    return { ui, handlePasteFromClipboardEvent };
+    const pasteImage = async (checkAfter = false) => {
+      if (pasting) return;
+      pasting = true;
+      checkIntent = checkAfter;
+      try { await readClipboard(); } finally { pasting = false; }
+    };
+    btnPaste.onclick = () => pasteImage(false);
+
+    return { ui, handlePasteFromClipboardEvent, pasteImage };
   }
 
   const emptyImport = bindImportPanel({
@@ -3812,8 +3848,7 @@
   $('btnClues').onclick = openAiCheck;
   $('cluesAgain').onclick = () => { if (originalImportAvailable) runAiCheck(originalImportBlob); };
   $('cluesReimport').onclick = () => { aiClose(); $('btnImportPanel').click(); };
-  $('btnPaste').addEventListener('click', () => { checkIntent = false; });
-  $('btnPasteCheck').onclick = () => { checkIntent = true; $('btnPaste').onclick(); };
+  $('btnPasteCheck').onclick = () => emptyImport.pasteImage(true);
 
   // Local video frame picker. Never sends the source video to a server.
   let pickerVideoUrl = null;

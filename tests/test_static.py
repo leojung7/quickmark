@@ -16,9 +16,12 @@ missing=set(re.findall(r"\$\('([^']+)'\)",js))-set(p.ids)
 assert not missing,missing
 assert 'media-src blob:' in html
 assert 'syncAiHighlight' not in js
-assert 'Metadata hints (unverified)' in html
+assert 'AI Check Results' in html and 'id="btnPasteCheck"' in html
+assert "$('btnPaste').onclick();" not in js, 'Paste & Check AI must not trigger another button'
+for f in ('clues.js','vendor/c2pa.js','vendor/c2pa_worker.js','vendor/c2pa_bg.wasm','vendor/C2PA-TRUST-LIST.pem','vendor/C2PA-TSA-TRUST-LIST.pem'):
+ assert (root/f).stat().st_size>0, f
 assert 'fetch(endpoint' not in js
 assert 'sourceType' in js and 'videoUseFrame' in js
-for name in ('renderExportBlob','undo','redo','rotateImage','pickerRedacted','openDB','loadImageBlob'):
+for name in ('renderExportBlob','undo','redo','rotateImage','pickerRedacted','validateObjs','openDB','loadImageBlob'):
  assert f'function {name}(' in js,name
 print('PASS: static CSP, references, removed obsolete call, preserved edit/export function declarations')
