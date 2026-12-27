@@ -1685,7 +1685,6 @@
     hasActiveEdit = true;
     scheduleRenderReady();
     scheduleSave(saveImmediately);
-    syncAiHighlight();
     updateUIState();
     draw();
   }
@@ -3736,25 +3735,75 @@
 
   // AI Clues V1: on-device metadata hints only; no network and no claimed signature validation.
   let cluesToken = 0;
-  function resetAiState() { ++cluesToken; $('cluesBadge').hidden = true; $('cluesStatus').textContent = 'No clues found. This does not mean the image is real.'; }
+  function resetAiState() { ++cluesToken; $('cluesBadge').hidden = true; $('cluesStatus').textContent = 'No clues found. Authenticity and editing history are unknown.'; }
   const aiClose = () => { $('cluesSheet').hidden = true; };
   $('cluesClose').onclick = aiClose;
   $('btnClues').onclick = () => { closeMorePanel(); $('cluesSheet').hidden = false; };
+  // Structured local JPEG/PNG/WebP metadata extraction. No remote manifests or trust claims.
+  function extractMetadataSections(buffer) {
+    const u = new Uint8Array(buffer), v = new DataView(buffer);
+    const decoder = new TextDecoder('utf-8', {fatal:false});
+    const sections = [];
+    const push = (kind, start, end) => {
+      if (start >= 0 && end > start && end <= u.length) sections.push({kind, text:decoder.decode(u.subarray(start,end))});
+    };
+    if (u.length > 4 && u[0] === 0xff && u[1] === 0xd8) {
+      let i = 2;
+      while (i + 4 < u.length) {
+        if (u[i++] !== 0xff) break;
+        const marker = u[i++];
+        if (marker === 0xda || marker === 0xd9) break;
+        if (marker === 0x00 || marker === 0xff || marker === 0xd8) continue;
+        const len = v.getUint16(i); if (len < 2 || i + len > u.length) break;
+        if (marker === 0xe1 || marker === 0xed || marker === 0xeb) push(marker === 0xed ? 'IPTC/Photoshop APP13' : marker === 0xeb ? 'JUMBF APP11' : 'EXIF/XMP APP1',i+2,i+len);
+        i += len;
+      }
+    } else if (u.length > 8 && [137,80,78,71].every((x,j)=>u[j]===x)) {
+      let i = 8;
+      while (i+12 <= u.length) {
+        const len = v.getUint32(i), type = String.fromCharCode(...u.subarray(i+4,i+8));
+        if (len > u.length-i-12) break;
+        if (['iTXt','tEXt','zTXt','eXIf','caBX'].includes(type)) push(type,i+8,i+8+len);
+        i += 12 + len;
+      }
+    } else if (u.length > 12 && String.fromCharCode(...u.subarray(0,4)) === 'RIFF' && String.fromCharCode(...u.subarray(8,12)) === 'WEBP') {
+      let i = 12;
+      while (i+8 <= u.length) {
+        const type = String.fromCharCode(...u.subarray(i,i+4)), len = v.getUint32(i+4,true);
+        if (len > u.length-i-8) break;
+        if (['XMP ','EXIF'].includes(type)) push(type,i+8,i+8+len);
+        i += 8 + len + (len%2);
+      }
+    }
+    return sections;
+  }
+  function classifyMetadataHints(sections) {
+    const findings = [];
+    for (const section of sections) {
+      const text = section.text;
+      const has = (pattern) => pattern.test(text);
+      // DigitalSourceType is an IPTC/XMP declaration, not a cryptographic claim.
+      if (has(/(?:DigitalSourceType|digitalSourceType)[\s\S]{0,160}(?:trainedAlgorithmicMedia|compositeWithTrainedAlgorithmicMedia)/i)) findings.push('IPTC digital source type discloses AI-generated or AI-composited media ('+section.kind+')');
+      else if (has(/trainedAlgorithmicMedia|compositeWithTrainedAlgorithmicMedia/i)) findings.push('IPTC AI source-type value ('+section.kind+')');
+      if (has(/(?:photoshop:History|xmpMM:History|xmp:CreatorTool|Software)[\s\S]{0,120}(?:Photoshop|Lightroom|GIMP|Affinity|Snapseed)/i)) findings.push('Editing software/history recorded ('+section.kind+')');
+      if (has(/(?:prompt|parameters|workflow|negative.prompt)[\s\S]{0,120}(?:stable.diffusion|comfyui|midjourney|steps|sampler|seed)/i)) findings.push('Generator settings or prompt ('+section.kind+')');
+      if (has(/(?:c2pa|jumbf|Content Credentials)/i)) findings.push('Possible C2PA credential container ('+section.kind+'), signature and trust NOT verified');
+    }
+    return [...new Set(findings)];
+  }
   async function inspectOriginalClues(blob) {
     const token = ++cluesToken;
     $('cluesBadge').hidden = true;
     $('cluesStatus').textContent = 'Inspecting original file locally…';
     if (!blob) { $('cluesStatus').textContent = 'Original file unavailable; clues cannot be checked.'; return; }
     try {
-      // Bounded metadata hint scan, not a provenance parser or C2PA verifier.
-      const bytes = await blob.slice(0, Math.min(blob.size, 2*1024*1024)).arrayBuffer();
-      const text = new TextDecoder('latin1').decode(bytes);
+      const bytes = await blob.slice(0,Math.min(blob.size, 8*1024*1024)).arrayBuffer();
+      const findings = classifyMetadataHints(extractMetadataSections(bytes));
       if (token !== cluesToken) return;
-      const found = ['c2pa', 'Content Credentials', 'DigitalSourceType', 'trainedAlgorithmicMedia', 'compositeWithTrainedAlgorithmicMedia', 'prompt', 'Stable Diffusion', 'Midjourney', 'ComfyUI', 'generative'].filter(x => text.toLowerCase().includes(x.toLowerCase()));
-      if (found.length) {
+      if (findings.length) {
         $('cluesBadge').hidden = false;
-        $('cluesStatus').textContent = 'Unverified AI clue: ' + found.join(', ') + '. This does not prove the image was generated or edited by AI. Credentials have not been validated.';
-      } else $('cluesStatus').textContent = 'No clues found. This does not mean the image is real.';
+        $('cluesStatus').textContent = 'Unverified AI clue / editing metadata: ' + findings.join('; ') + '. These hints are not verified. Ordinary editing is not evidence of AI use.';
+      } else $('cluesStatus').textContent = 'No clues found. Authenticity and editing history are unknown.';
     } catch { if (token === cluesToken) $('cluesStatus').textContent = 'Original file could not be inspected.'; }
   }
   // Local video frame picker. Never sends the source video to a server.

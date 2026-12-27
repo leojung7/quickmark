@@ -10,3 +10,16 @@ Choose a video locally, scrub or type m:ss.s, step 0.1 s, and import a frame aft
 
 ## Verification
 Syntax/static checks only; no real-browser or physical-device testing performed. Review and test all editing, color picker redaction, import, autosave and export workflows before deployment. Do not merge to main until C2PA verification and browser regressions are addressed.
+
+### Current evidence labels
+- **Unverified AI clue**: IPTC DigitalSourceType or generator settings recorded in local metadata.
+- **Editing recorded (unverified)**: software or editing-history metadata. This does not mean AI was used.
+- **Possible C2PA credential**: container hint only; signature validity and issuer trust are **not** checked.
+- **No clues found**: does not establish that the image is real or unedited.
+
+The required `@contentauth/c2pa-web` self-hosted signature/trust verifier and bundled trust list are **not included**. No result is labeled verified. The app is explicitly titled **Metadata hints (unverified)** until trusted verification is implemented and tested.
+
+CSP now includes `media-src blob:` for local video. The leftover `syncAiHighlight()` call was removed.
+
+## Responsive desktop header correction
+Desktop (560 px and wider) now gives icon-and-label buttons intrinsic width and spacing; narrow phones retain 44 px icon-only touch targets. This addresses the reported label overlap, but visual browser validation is still required.

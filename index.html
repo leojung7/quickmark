@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#161d26" media="(prefers-color-scheme: dark)">
 <title>QuickMark — Fast Image Annotation</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data: blob:; connect-src https:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data: blob:; media-src blob:; connect-src https:; base-uri 'none'; form-action 'none'">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -119,7 +119,7 @@
   </section>
 </main>
 
-<div id="morePanel" class="more-panel" role="region" aria-label="More tools and actions" hidden><button type="button" id="btnClues" class="tool-btn">AI Clues <span id="cluesBadge" hidden aria-label="Unverified AI metadata clue">●</span></button>
+<div id="morePanel" class="more-panel" role="region" aria-label="More tools and actions" hidden><button type="button" id="btnClues" class="tool-btn">Metadata hints (unverified) <span id="cluesBadge" hidden aria-label="Unverified AI metadata clue">●</span></button>
   <div class="more-grid">
   <button type="button" data-t="arrow" class="tool-btn" aria-pressed="false">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19L19 5M10 5h9v9"/></svg>
@@ -467,9 +467,9 @@
 </div>
 
 <div id="cluesSheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="cluesTitle" hidden><div class="sheet-inner">
-<div class="sheet-head"><h2 id="cluesTitle">AI Clues</h2><button id="cluesClose" type="button">Close</button></div>
+<div class="sheet-head"><h2 id="cluesTitle">Metadata hints (unverified)</h2><button id="cluesClose" type="button">Close</button></div>
 <p id="cluesStatus" role="status" aria-live="polite">No clues found. This does not mean the image is real.</p>
-<p class="sheet-desc">Local metadata hints are not verified credentials. Signature and trust verification is not available in this build. No files are uploaded.</p>
+<p class="sheet-desc">Local IPTC/XMP and generator hints only. This build cannot verify C2PA signatures, issuer trust, or whether edits were AI-assisted. No files are uploaded.</p>
 </div></div>
 <div id="videoPickerSheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="videoPickerTitle" hidden><div class="sheet-inner video-picker-inner">
 <div class="sheet-head"><h2 id="videoPickerTitle">Choose video frame</h2><button type="button" id="videoPickerClose">Close</button></div>
