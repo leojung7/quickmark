@@ -72,8 +72,6 @@
       <p class="subtitle">Import a screenshot, mark it up, and send it straight to chat.</p>
 
       <div class="import-actions">
-          <button type="button" id="btnAiStart" class="go big-btn">AI Check (image or video)</button>
-          <button type="button" id="btnPasteAi" class="big-btn">Paste &amp; AI Check</button>
         <button type="button" id="btnPaste" class="go big-btn">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/></svg>
           <span>Paste Image</span>
@@ -114,14 +112,14 @@
       </form>
 
       <div class="empty-footer">
-        <p class="privacy-note">Editing stays on this device. AI Check and C2PA only upload after your explicit confirmation. No account required. Supported: PNG, JPEG, WebP (and HEIC where your browser supports it).</p>
+        <p class="privacy-note">Images and videos stay on this device. No AI uploads or detection service. No account required. Supported: PNG, JPEG, WebP (and HEIC where your browser supports it).</p>
         <button type="button" id="btnEmptyTheme" class="link-btn">Switch theme</button>
       </div>
     </div>
   </section>
 </main>
 
-<div id="morePanel" class="more-panel" role="region" aria-label="More tools and actions" hidden>
+<div id="morePanel" class="more-panel" role="region" aria-label="More tools and actions" hidden><button type="button" id="btnClues" class="tool-btn">AI Clues <span id="cluesBadge" hidden aria-label="Unverified AI metadata clue">●</span></button>
   <div class="more-grid">
   <button type="button" data-t="arrow" class="tool-btn" aria-pressed="false">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19L19 5M10 5h9v9"/></svg>
@@ -226,7 +224,6 @@
 </div>
 
 <nav id="toolbar" aria-label="Annotation tools" hidden>
-  <button type="button" id="btnAiCheck" class="tool-btn" aria-label="AI image analysis"><strong>AI</strong><span>AI Check</span></button>
   <button type="button" data-t="select" class="tool-btn on" aria-pressed="true">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3l14 9-6.2 1.4L9.5 19.5Z"/></svg>
     <span>Select</span>
@@ -469,45 +466,16 @@
   </div>
 </div>
 
-<div id="aiSheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="aiTitle" hidden>
- <div class="sheet-inner ai-inner">
-  <div class="sheet-head"><h2 id="aiTitle">AI authenticity check</h2><button type="button" id="aiClose">Close</button></div>
-  <p id="aiActiveTarget" class="ai-output" role="status" aria-live="polite">No active image.</p>
-  <button type="button" id="aiClipboard">Use Clipboard Image</button><div id="aiPasteWrap" hidden><p class="sheet-desc">Clipboard blocked? Press and hold below, then Paste.</p><div id="aiPasteBox" class="paste-box" contenteditable="true" role="textbox" aria-label="Paste image here"></div></div>
-  <p class="sheet-desc">AI detection is probabilistic, not proof. A trained classifier is required to analyze images without provenance markers.</p>
-  <label for="aiSource">Source type</label><select id="aiSource"><option value="unknown">Unknown</option><option value="photo">Photo</option><option value="screenshot">Screenshot</option><option value="video">Video frame</option></select>
-  <p id="aiSourceNote" class="sheet-desc">Source unknown. Do not interpret an uncertain result as proof.</p>
-  <button type="button" id="aiInspect">Inspect file evidence locally</button>
-  <p id="aiEvidence" class="ai-output" role="status" aria-live="polite">Not inspected</p>
-  <details><summary>Optional C2PA signature verification</summary><label for="aiVerifyEndpoint">Trusted HTTPS verifier endpoint</label><input id="aiVerifyEndpoint" type="url" placeholder="https://your-verifier.example/verify"><button type="button" id="aiVerify">Verify after consent</button><p id="aiVerifyStatus" class="ai-output" role="status" aria-live="polite">Not verified</p></details>
-  <div class="ai-section"><h3>Video frame analysis</h3>
-   <label for="aiBatchCount">Frames to sample (3–6)</label><select id="aiBatchCount"><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option></select>
-   <label class="btn" for="aiVideo">Choose video (optional)<input id="aiVideo" type="file" accept="video/*" class="sr-only"></label>
-   <p id="aiVideoStatus" class="sheet-desc" role="status" aria-live="polite">Choose a local video to extract up to 3 representative frames. Video stays on this device until you approve analysis.</p>
-   <div id="aiFrames" class="ai-frames"></div>
-   <button type="button" id="aiClearVideo">Remove video frames</button>
-  </div>
-  <details class="ai-section" open><summary>Classifier connection</summary>
-   <p class="sheet-desc">Enter a trusted HTTPS endpoint. No classifier is bundled. Images or extracted frames are uploaded only after confirmation. Never enter secret API keys here.</p>
-   <label for="aiEndpoint">HTTPS classifier endpoint</label><input id="aiEndpoint" type="url" placeholder="https://your-service.example/analyze">
-   <label class="check-row"><input id="aiForensic" type="checkbox"><span>Multi-view / forensic pass (still image + 3 crops)</span></label>
-   <button type="button" id="aiRun" class="go">Analyze selected image / frames</button><button type="button" id="aiCancel" hidden>Cancel</button>
-   <p id="aiResult" class="ai-output" role="status" aria-live="polite">No model analysis yet.</p>
-   <div id="aiFrameResults" class="ai-results-list"></div>
-   <button type="button" id="aiHighlight" disabled>Highlight reported regions</button>
-  </details>
-  <div class="ai-section"><h3>Source information</h3><label for="aiSourceUrl">Original source URL (optional)</label>
-   <input id="aiSourceUrl" type="url" placeholder="https://original-source.example/...">
-   <p class="sheet-desc">Record a source link for later verification. This does not verify the URL or reverse-search the image.</p>
-   <button type="button" id="aiReport">Download analysis report (JSON)</button><p id="aiReportStatus" class="sheet-desc" role="status" aria-live="polite"></p>
-  </div>
- </div>
-</div>
+<div id="cluesSheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="cluesTitle" hidden><div class="sheet-inner">
+<div class="sheet-head"><h2 id="cluesTitle">AI Clues</h2><button id="cluesClose" type="button">Close</button></div>
+<p id="cluesStatus" role="status" aria-live="polite">No clues found. This does not mean the image is real.</p>
+<p class="sheet-desc">Local metadata hints are not verified credentials. Signature and trust verification is not available in this build. No files are uploaded.</p>
+</div></div>
 <div id="videoPickerSheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="videoPickerTitle" hidden><div class="sheet-inner video-picker-inner">
 <div class="sheet-head"><h2 id="videoPickerTitle">Choose video frame</h2><button type="button" id="videoPickerClose">Close</button></div>
 <p id="videoPickerStatus" class="sheet-desc" role="status" aria-live="polite">Choose a video up to 200 MB.</p>
 <video id="videoPickerPlayer" muted playsinline preload="metadata" controls></video>
-<label for="videoFrameSlider">Frame position</label><input id="videoFrameSlider" type="range" min="0" max="1000" value="0" step="1">
+<label for="videoFrameSlider">Frame position</label><label for="videoTimeInput">Go to time (m:ss.s)</label><input id="videoTimeInput" type="text" inputmode="decimal" placeholder="0:00.0"><button type="button" id="videoTimeGo">Go</button><input id="videoFrameSlider" type="range" min="0" max="1000" value="0" step="1">
 <output id="videoFrameTime" for="videoFrameSlider">0.000s</output>
 <div class="video-controls"><button type="button" id="videoBack">-0.1s</button><button type="button" id="videoForward">+0.1s</button><button type="button" data-vp="0.2">20%</button><button type="button" data-vp="0.5">50%</button><button type="button" data-vp="0.8">80%</button></div>
 <button type="button" id="videoUseFrame" class="go">Use Frame in Editor</button>

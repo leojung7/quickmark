@@ -717,18 +717,16 @@
     activeImport = null;
   }
 
-  let aiSourceUserSelected = false;
-  let aiSourceSelectionSession = null;
   let ctxbarExplicit = false;
   // Reserved for explicit options-bar toggles; never sticky across new image sessions.
-  async function importBlob(blob, name, ui, statusEl, sourceInfo = null, options = {}) {
+  async function importBlob(blob, name, ui, statusEl, sourceInfo = null) {
     cancelActiveUrlLoad();
     const id = ++importReqSeq;
     activeImport = { ui, id };
     ui?.setLoading(true);
     try {
       const ok = await loadImageBlob(blob, name, { statusEl, reqSeq: id, sourceInfo });
-      if (ok && options.openAiOnSuccess) openAiCheck();
+      if (ok) void inspectOriginalClues(blob);
       return ok;
     }
     finally { endImport(id); }
@@ -849,7 +847,7 @@
     selId = null;
     setTool('select');
     closeMorePanel();
-    closeAllSheets();
+    closeAllSheets(opts.sourceInfo?.sourceType === 'video');
     if (statusEl) setImportMsg(statusEl, '', '');
 
     fit();
@@ -3085,9 +3083,9 @@
     $('btnRotateMenu').classList.remove('on');
   }
 
-  function closeAllSheets() {
+  function closeAllSheets(keepVideo = false) {
     aiClose();
-    closeVideoPicker();
+    if (!keepVideo) closeVideoPicker();
     $('editorSheet').hidden = true;
     $('resizeSheet').hidden = true;
     closeExportSheet();
@@ -3519,8 +3517,6 @@
     });
 
     btnPaste.onclick = async () => {
-      const openAiOnSuccess = btnPaste.dataset.aiNext === '1';
-      delete btnPaste.dataset.aiNext;
       setImportMsg(pasteStatus, '', '');
       if (!navigator.clipboard || typeof navigator.clipboard.read !== 'function') {
         showPasteBox('Direct Paste Image is not supported here. Use the Paste box below (press and hold → Paste), or choose from Photos / Files.');
@@ -3540,7 +3536,7 @@
           if (imgType) {
             const b = await item.getType(imgType);
             if (seq !== importReqSeq) return;
-            await importBlob(b, 'clipboard.' + (imgType.split('/')[1] || 'png'), ui, statusEl, null, {openAiOnSuccess});
+            await importBlob(b, 'clipboard.' + (imgType.split('/')[1] || 'png'), ui, statusEl, null, {});
             return;
           }
         }
@@ -3614,7 +3610,6 @@
     statusEl: $('impUrlStatus')
   });
 
-  $('btnPasteAi').onclick = () => { $('btnPaste').dataset.aiNext = '1'; $('btnPaste').click(); };
   $('emptyVideo').onchange = (e) => chooseVideoForEditor(e);
   $('impVideo').onchange = (e) => chooseVideoForEditor(e);
   function openImportSheet() {
@@ -3651,7 +3646,7 @@
 
     if (e.key === 'Escape') {
       if (!$('videoPickerSheet').hidden) { closeVideoPicker(); return; }
-      if (!$('aiSheet').hidden) { aiClose(); return; }
+      if (!$('cluesSheet').hidden) { aiClose(); return; }
       if (!$('importSheet').hidden) { closeImportSheet(); return; }
       if (pickerActive) { closePicker(); return; }
         if (!$('colorSheet').hidden) { closeColorSheet(); return; }
@@ -3739,354 +3734,29 @@
     }
   });
 
-  // AI check: file evidence is not a pixel classifier.
-  let aiAbort = null;
-  let aiVerifyAbort = null;
-  let aiEpoch = 0;
-  let aiRunSerial = 0;
-  let aiTransformRevision = 0, aiObservedTransformKey = null;
-  let aiOpenContext = null;
-  let aiEvidenceScannedBytes = 0, aiEvidenceTruncated = false;
-  const aiTransformKey = () => JSON.stringify({sessionId: imgCanvas ? session.id : null,
-    rot: session.transform.rot, crop: session.transform.crop,
-    outW: session.transform.outW, outH: session.transform.outH});
-  function cancelAiRequest(reason = 'dismissed') {
-    if (aiAbort) { aiAbort.abort(reason); aiAbort = null; }
-    if (aiVerifyAbort) { aiVerifyAbort.abort(reason); aiVerifyAbort = null; }
-  }
-  const aiClose = () => { ++aiRunSerial; cancelAiRequest(); $('aiSheet').hidden = true; };
-  function updateAiTarget() {
-    const text = aiFrames.length ? aiFrames.length+' extracted video frames (batch)' : imgCanvas ? (imageSourceInfo.sourceType === 'video' ? 'Video frame at '+Number(imageSourceInfo.videoFrameTime || 0).toFixed(3)+'s in editor' : 'Current edited image ('+session.baseW+' x '+session.baseH+')') : 'No active image. Import or paste one, or choose a video.';
-    $('aiActiveTarget').textContent = text;
-  }
-  function openAiCheck() {
-    closeMorePanel();
-    aiOpenContext = {sessionId: imgCanvas ? session.id : null, transformKey: aiTransformKey()};
-    if (aiSourceSelectionSession !== session.id) { aiSourceUserSelected = false; aiSourceSelectionSession = session.id; }
-    if (imageSourceInfo.sourceType === 'video' && !aiSourceUserSelected) { $('aiSource').value='video'; $('aiSource').dispatchEvent(new Event('change')); }
-    syncAiHighlight();
-    updateAiTarget();
-    $('aiRun').disabled = false; $('aiCancel').hidden = true;
-    $('aiSheet').hidden = false;
-  }
-  $('btnAiCheck').onclick = openAiCheck;
-  $('btnAiStart').onclick = openAiCheck;
-  $('aiClose').onclick = aiClose;
-  $('aiSource').addEventListener('input', () => { aiSourceUserSelected = true; aiSourceSelectionSession = session.id; });
-  $('aiSource').onchange = () => {
-    const notes = {
-      unknown: 'Source unknown. Do not interpret an uncertain result as proof.',
-      photo: 'Photos may have been edited, filtered, or recompressed.',
-      screenshot: 'Screenshots often remove provenance and may contain multiple mixed sources.',
-      video: 'A captured video frame loses motion and timing evidence. Video compression, overlays and scaling can confuse image classifiers. A single frame cannot establish whether a video was AI-generated; multiple original frames or the source video are preferable.'
-    };
-    $('aiSourceNote').textContent = notes[$('aiSource').value] || notes.unknown;
-  };
-  let aiEvidenceDetails = {hasExifCamera:false,c2paStatus:'not_checked',sessionId:null,metadataHints:[]};
-  const aiHashCache = new WeakMap();
-  async function sha256Blob(blob) {
-    if (!blob || !crypto?.subtle) return null;
-    if (aiHashCache.has(blob)) return aiHashCache.get(blob);
-    const digest = await crypto.subtle.digest('SHA-256',await blob.arrayBuffer());
-    const hash = [...new Uint8Array(digest)].map(x=>x.toString(16).padStart(2,'0')).join('');
-    aiHashCache.set(blob,hash); return hash;
-  }
-  function readAscii(bytes, start, count) {
-    return String.fromCharCode(...bytes.subarray(start,start+count));
-  }
-  // Structured container hints, NOT C2PA signature validation.
-  function inspectImageContainer(bytes) {
-    const hints = new Set(); let exif=false, c2pa=false, iptc=false;
-    const scan = (segment) => {
-      const text = new TextDecoder('latin1').decode(segment.subarray(0,Math.min(segment.length,65536)));
-      if (/Exif\0\0|Exif|tiff/i.test(text)) hints.add('EXIF/TIFF metadata');
-      if (/xmp|adobe:ns:meta|http:\/\/ns.adobe.com\/xap/i.test(text)) hints.add('XMP metadata');
-      if (/Photoshop 3.0|8BIM|IPTC/i.test(text)) { hints.add('IPTC/Photoshop resource'); iptc=true; }
-      if (/c2pa|jumbf|content.credentials/i.test(text)) c2pa=true;
-      if (/Make|Model|DateTimeOriginal|LensModel/i.test(text)) exif=true;
-    };
-    if (bytes.length >= 8 && readAscii(bytes,1,3)==='PNG') {
-      hints.add('PNG'); let i=8;
-      while(i+12<=bytes.length) {
-        const n=(bytes[i]*16777216+bytes[i+1]*65536+bytes[i+2]*256+bytes[i+3])>>>0;
-        if (n>bytes.length-i-12) break;
-        const kind=readAscii(bytes,i+4,4);
-        if (['eXIf','iTXt','tEXt','zTXt','caBX'].includes(kind)) { hints.add('PNG '+kind+' chunk'); if(kind==='eXIf') hints.add('EXIF chunk present; camera not verified'); if(kind==='caBX') c2pa=true; scan(bytes.subarray(i+8,i+8+n)); }
-        i+=12+n; if(kind==='IEND') break;
-      }
-    } else if (bytes[0]===255 && bytes[1]===216) {
-      hints.add('JPEG'); let i=2;
-      while(i+4<=bytes.length) {
-        if(bytes[i]!==255) break; const marker=bytes[i+1];
-        if(marker===0xda || marker===0xd9) break;
-        if(marker===0xff) { i++; continue; }
-        if(marker>=0xd0 && marker<=0xd7) {i+=2;continue;}
-        const n=bytes[i+2]*256+bytes[i+3]; if(n<2 || i+2+n>bytes.length) break;
-        if(marker>=0xe0 && marker<=0xef) { hints.add('JPEG APP'+(marker-0xe0)); scan(bytes.subarray(i+4,i+2+n)); if(marker===0xe1 && readAscii(bytes,i+4,4)==='Exif') hints.add('EXIF APP1 present; camera not verified'); if(marker===0xeb) c2pa=true; if(marker===0xed) iptc=true; }
-        i+=2+n;
-      }
-    } else if (readAscii(bytes,0,4)==='RIFF' && readAscii(bytes,8,4)==='WEBP') {
-      hints.add('WebP'); let i=12;
-      while(i+8<=bytes.length) {
-        const kind=readAscii(bytes,i,4); const n=(bytes[i+4]|bytes[i+5]<<8|bytes[i+6]<<16|bytes[i+7]<<24)>>>0;
-        if(n>bytes.length-i-8) break;
-        if(['EXIF','XMP ','ICCP'].includes(kind)) {hints.add('WebP '+kind);scan(bytes.subarray(i+8,i+8+n)); if(kind==='EXIF') hints.add('EXIF chunk present; camera not verified');}
-        i+=8+n+(n%2);
-      }
-    } else hints.add('Unrecognized container');
-    if(iptc) hints.add('IPTC hint');
-    return {metadataHints:[...hints],hasExifCamera:exif,c2paStatus:c2pa?'manifest_hint_unverified':'not_found'};
-  }
-  $('aiInspect').onclick = async () => {
-    const blob = originalImportBlob || imgBlob;
-    if (!blob) { $('aiEvidence').textContent='Import an image first.'; return; }
-    const epoch=aiEpoch, id=imgCanvas?session.id:null;
-    $('aiEvidence').textContent='Inspecting original file structure locally...';
+  // AI Clues V1: on-device metadata hints only; no network and no claimed signature validation.
+  let cluesToken = 0;
+  function resetAiState() { ++cluesToken; $('cluesBadge').hidden = true; $('cluesStatus').textContent = 'No clues found. This does not mean the image is real.'; }
+  const aiClose = () => { $('cluesSheet').hidden = true; };
+  $('cluesClose').onclick = aiClose;
+  $('btnClues').onclick = () => { closeMorePanel(); $('cluesSheet').hidden = false; };
+  async function inspectOriginalClues(blob) {
+    const token = ++cluesToken;
+    $('cluesBadge').hidden = true;
+    $('cluesStatus').textContent = 'Inspecting original file locally…';
+    if (!blob) { $('cluesStatus').textContent = 'Original file unavailable; clues cannot be checked.'; return; }
     try {
-      const cap=32*1024*1024;
-      const bytes=new Uint8Array(await blob.slice(0,cap).arrayBuffer());
-      if(epoch!==aiEpoch || id!==(imgCanvas?session.id:null)) return;
-      aiEvidenceScannedBytes=bytes.byteLength; aiEvidenceTruncated=blob.size>cap;
-      aiEvidenceDetails={...inspectImageContainer(bytes),sessionId:id};
-      $('aiEvidence').textContent=aiEvidenceDetails.metadataHints.join(', ')+'. Camera-related metadata hint: '+(aiEvidenceDetails.hasExifCamera?'present':'not established')+'. C2PA: '+aiEvidenceDetails.c2paStatus+'. No cryptographic verification was performed.'+(aiEvidenceTruncated?' First 32 MiB scanned only.':'')+(!originalImportAvailable?' Original pre-normalization file unavailable after restore; stored copy inspected.':'');
-    } catch(e) { if(epoch===aiEpoch) $('aiEvidence').textContent='Inspection failed: '+e.message; }
-  };
-  $('aiVerify').onclick = async () => {
-    const blob=originalImportBlob || imgBlob;
-    if(!blob) { $('aiVerifyStatus').textContent='Import an image first.';return; }
-    let endpoint;
-    try { endpoint=new URL($('aiVerifyEndpoint').value.trim()); if(endpoint.protocol!=='https:'||endpoint.username||endpoint.password||endpoint.hash) throw Error(); }
-    catch { $('aiVerifyStatus').textContent='Enter a trusted HTTPS verifier endpoint.';return; }
-    if(!await askConfirm('Send image to C2PA verifier?', 'Upload original image to '+endpoint.origin+' for signature verification?', 'Upload')) return;
-    const epoch=aiEpoch, id=session.id, transformAtStart=aiTransformKey(), controller=new AbortController(); aiVerifyAbort=controller;
-    const timeout=setTimeout(()=>controller.abort(),30000);
-    try {
-      const form=new FormData();form.append('image',blob,'original-image');
-      const res=await fetch(endpoint.href,{method:'POST',body:form,signal:controller.signal,credentials:'omit',referrerPolicy:'no-referrer'});
-      if(!res.ok) throw Error('HTTP '+res.status);
-      const body=await readResponseWithCap(res,256*1024,'application/json');
-      const data=JSON.parse(await body.text());
-      if(!['verified','invalid','not_found','unknown'].includes(data.status)) throw Error('Unsupported verification response');
-      if(epoch!==aiEpoch || id!==session.id || transformAtStart!==aiTransformKey()) return;
-      aiEvidenceDetails.c2paStatus=data.status;
-      $('aiVerifyStatus').textContent='Verifier returned '+data.status+'. Cryptographic verification is provided by the named external service, not QuickMark.';
-    } catch(e) { if(epoch===aiEpoch && id===session.id && transformAtStart===aiTransformKey()) $('aiVerifyStatus').textContent='Verification failed: '+e.message; }
-    finally {clearTimeout(timeout); if(aiVerifyAbort===controller) aiVerifyAbort=null;}
-  };
-  $('aiCancel').onclick = () => cancelAiRequest('user');
-  // Extended AI workflow. Results are only accepted from a user-configured model.
-  const AI_VIDEO_DEFAULT = 'Choose a local video to extract 3–6 representative frames. Video stays on this device until you approve analysis.';
-  let aiFrames = [], aiFrameResults = [], aiRegions = [], aiLastAnalysis = null;
-  const aiFrameStatus = (s) => { $('aiVideoStatus').textContent = s; };
-  function analysisMatchesCurrentSession() {
-    return !!aiLastAnalysis && aiLastAnalysis.transformKey === aiTransformKey() &&
-      aiLastAnalysis.transformRevision === aiTransformRevision &&
-      aiLastAnalysis.sessionId === (imgCanvas ? session.id : null) &&
-      aiLastAnalysis.epoch === aiEpoch;
+      // Bounded metadata hint scan, not a provenance parser or C2PA verifier.
+      const bytes = await blob.slice(0, Math.min(blob.size, 2*1024*1024)).arrayBuffer();
+      const text = new TextDecoder('latin1').decode(bytes);
+      if (token !== cluesToken) return;
+      const found = ['c2pa', 'Content Credentials', 'DigitalSourceType', 'trainedAlgorithmicMedia', 'compositeWithTrainedAlgorithmicMedia', 'prompt', 'Stable Diffusion', 'Midjourney', 'ComfyUI', 'generative'].filter(x => text.toLowerCase().includes(x.toLowerCase()));
+      if (found.length) {
+        $('cluesBadge').hidden = false;
+        $('cluesStatus').textContent = 'Unverified AI clue: ' + found.join(', ') + '. This does not prove the image was generated or edited by AI. Credentials have not been validated.';
+      } else $('cluesStatus').textContent = 'No clues found. This does not mean the image is real.';
+    } catch { if (token === cluesToken) $('cluesStatus').textContent = 'Original file could not be inspected.'; }
   }
-  function syncAiHighlight() {
-    const key = aiTransformKey();
-    if (aiObservedTransformKey !== key) { aiObservedTransformKey = key; ++aiTransformRevision; }
-    // Model boxes refer to original pixels; transformed display coordinates are not equivalent.
-    const t = session.transform;
-    const untransformed = t.rot === 0 && t.crop.x === 0 && t.crop.y === 0 &&
-      t.crop.w === session.baseW && t.crop.h === session.baseH && !t.outW && !t.outH;
-    const matches = analysisMatchesCurrentSession();
-    if (aiLastAnalysis) aiLastAnalysis.analysisMatchesCurrentSession = matches;
-    $('aiHighlight').disabled = !!aiFrames.length || !aiRegions.length || !imgCanvas ||
-      !untransformed || !matches;
-  }
-  function resetAiState({ keepEndpoint = true } = {}) {
-    ++aiEpoch; ++aiRunSerial;
-    cancelAiRequest('dismissed');
-    aiFrames.forEach(f => { if (f.preview) URL.revokeObjectURL(f.preview); });
-    aiFrames = []; aiFrameResults = []; aiRegions = []; aiLastAnalysis = null;
-    aiOpenContext = null;
-    aiEvidenceScannedBytes = 0; aiEvidenceTruncated = false;
-    aiEvidenceDetails = {hasExifCamera:false,c2paStatus:'not_checked',sessionId:null,metadataHints:[]};
-    $('aiVerifyStatus').textContent = 'Not verified';
-    $('aiFrames').replaceChildren(); $('aiFrameResults').replaceChildren();
-    aiFrameStatus(AI_VIDEO_DEFAULT);
-    updateAiTarget();
-    $('aiHighlight').disabled = true;
-    $('aiEvidence').textContent = 'Not inspected';
-    $('aiResult').textContent = 'No model analysis yet.';
-    $('aiRun').disabled = false; $('aiCancel').hidden = true;
-    $('aiReportStatus').textContent = '';
-    $('aiSourceUrl').value = '';
-    $('aiSource').value = 'unknown'; $('aiSource').dispatchEvent(new Event('change'));
-    $('aiVideo').value = '';
-    if (!keepEndpoint) $('aiEndpoint').value = '';
-  }
-  function clearAiFrames() { resetAiState(); }
-  addEventListener('pagehide', () => resetAiState());
-  $('aiClearVideo').onclick = clearAiFrames;
-  $('aiVideo').onchange = async (e) => {
-    const file = e.target.files?.[0]; e.target.value = '';
-    if (!file) return;
-    resetAiState();
-    $('aiHighlight').disabled = true;
-    if (!file.type.startsWith('video/')) return aiFrameStatus('Choose a video file.');
-    if (file.size > 200 * 1024 * 1024) return aiFrameStatus('Video exceeds 200 MB. Choose a smaller file.');
-    const frameEpoch = aiEpoch;
-    aiFrameStatus('Extracting video frames locally...');
-    const video = document.createElement('video');
-    const source = URL.createObjectURL(file);
-    video.preload = 'auto'; video.muted = true; video.playsInline = true;
-    const wait = (event, timeout=12000) => new Promise((resolve,reject) => {
-      const timer = setTimeout(() => { cleanup(); reject(Error('Video decoding timed out')); }, timeout);
-      const done = () => { cleanup(); resolve(); };
-      const fail = () => { cleanup(); reject(Error('Cannot decode video in this browser')); };
-      function cleanup() { clearTimeout(timer); video.removeEventListener(event,done); video.removeEventListener('error',fail); }
-      video.addEventListener(event,done,{once:true}); video.addEventListener('error',fail,{once:true});
-    });
-    try {
-      video.src = source;
-      if (video.readyState < 1) await wait('loadedmetadata');
-      const duration = video.duration;
-      if (!Number.isFinite(duration) || duration <= 0 || !video.videoWidth || !video.videoHeight) throw Error('Video has no readable duration or dimensions');
-      const scale = Math.min(1, 1280 / Math.max(video.videoWidth,video.videoHeight));
-      const canvas = document.createElement('canvas'); canvas.width = Math.max(1,Math.round(video.videoWidth*scale)); canvas.height = Math.max(1,Math.round(video.videoHeight*scale));
-      const g = canvas.getContext('2d'); if (!g) throw Error('Canvas unavailable');
-      const count = Math.max(3,Math.min(6,Number($('aiBatchCount').value)||3));
-      const times = Array.from({length:count},(_,i)=>0.2 + 0.6*i/(count-1)).map(x => Math.min(duration-0.001,Math.max(0,duration*x)));
-      for (const t of times) {
-        if (frameEpoch !== aiEpoch) throw Error('Frame extraction canceled');
-        if (Math.abs(video.currentTime-t)>0.03 || video.readyState<2) { const pending=wait('seeked'); video.currentTime=t; await pending; }
-        g.drawImage(video,0,0,canvas.width,canvas.height);
-        const blob = await new Promise((resolve,reject) => canvas.toBlob(b => b?resolve(b):reject(Error('Frame encoding failed')),'image/png'));
-        if (frameEpoch !== aiEpoch) throw Error('Frame extraction canceled');
-        const preview = URL.createObjectURL(blob);
-        aiFrames.push({blob,preview,time:t});
-        const item = document.createElement('figure'); const im = document.createElement('img'); im.src=preview; im.alt='Video frame at '+t.toFixed(1)+' seconds';
-        const cap = document.createElement('figcaption'); cap.textContent=t.toFixed(1)+'s'; item.append(im,cap); $('aiFrames').append(item);
-      }
-      $('aiSource').value='video'; $('aiSource').dispatchEvent(new Event('change'));
-      updateAiTarget();
-      aiFrameStatus('Extracted '+aiFrames.length+' frames locally. Analyze sends these frames only after confirmation.');
-    } catch(err) { if (frameEpoch === aiEpoch) { resetAiState(); aiFrameStatus('Could not extract frames: '+err.message); } }
-    finally { video.removeAttribute('src'); video.load(); URL.revokeObjectURL(source); }
-  };
-  // An external service can return optional normalized regions: [{x,y,w,h,score}].
-  // The service's score is not a calibrated probability unless independently validated.
-  function validRegions(value) {
-    if (!Array.isArray(value)) return [];
-    return value.slice(0,30).filter(b => b && [b.x,b.y,b.w,b.h].every(v => typeof v==='number' && Number.isFinite(v)) && b.x>=0 && b.y>=0 && b.w>0 && b.h>0 && b.x+b.w<=1.00001 && b.y+b.h<=1.00001 && (!('score' in b) || (Number.isFinite(b.score) && b.score>=0 && b.score<=1)));
-  }
-  const aiAnalyzeOne = async (endpoint, blob, signal) => {
-    const form = new FormData(); form.append('image',blob,'frame.png');
-    const response = await fetch(endpoint,{method:'POST',body:form,signal,credentials:'omit',referrerPolicy:'no-referrer'});
-    if (!response.ok) throw Error('HTTP '+response.status);
-    let responseBlob;
-    try { responseBlob = await readResponseWithCap(response, 256 * 1024, 'application/json'); }
-    catch (e) { if (e.message === 'TOO_LARGE') throw Error('Classifier response exceeds 256 KiB'); throw e; }
-    const data = JSON.parse(await responseBlob.text());
-    if (!data || !['ai','human','uncertain'].includes(data.label) || !Number.isFinite(data.score) || data.score<0 || data.score>1) throw Error('Invalid classifier response');
-    const band=['likely_ai','unclear','no_ai_signal'].includes(data.band)?data.band:null;
-    const modelId=typeof data.modelId==='string'?data.modelId.slice(0,100):null;
-    const modelVersion=typeof data.modelVersion==='string'?data.modelVersion.slice(0,100):null;
-    const calibration=data.calibration && typeof data.calibration==='object' ? {
-      method: typeof data.calibration.method==='string'?data.calibration.method.slice(0,100):null,
-      dataset: typeof data.calibration.dataset==='string'?data.calibration.dataset.slice(0,100):null
-    } : null;
-    const subSignals=data.subSignals && typeof data.subSignals==='object' && !Array.isArray(data.subSignals)? {
-      globalScore:Number.isFinite(data.subSignals.globalScore)&&data.subSignals.globalScore>=0&&data.subSignals.globalScore<=1?data.subSignals.globalScore:null,
-      frequencyConsistency:Number.isFinite(data.subSignals.frequencyConsistency)&&data.subSignals.frequencyConsistency>=0&&data.subSignals.frequencyConsistency<=1?data.subSignals.frequencyConsistency:null,
-      compressionConsistency:Number.isFinite(data.subSignals.compressionConsistency)&&data.subSignals.compressionConsistency>=0&&data.subSignals.compressionConsistency<=1?data.subSignals.compressionConsistency:null,
-      tamperingBoxes:validRegions(data.subSignals.tamperingBoxes)
-    }:null;
-    return {label:data.label,score:data.score,regions:validRegions(data.regions),modelId,modelVersion,calibration,band,subSignals};
-  };
-  async function makeForensicCrops() {
-    if (!imgCanvas) return [];
-    const regions=[{x:0.1,y:0.1,w:0.55,h:0.55},{x:0.35,y:0.1,w:0.55,h:0.55},{x:0.225,y:0.35,w:0.55,h:0.55}];
-    const outputs=[];
-    for (let i=0;i<regions.length;i++) {
-      const b=regions[i], canvas=document.createElement('canvas');
-      const sw=Math.max(1,Math.round(imgCanvas.width*b.w)),sh=Math.max(1,Math.round(imgCanvas.height*b.h));
-      const scale=Math.min(1,768/Math.max(sw,sh));
-      canvas.width=Math.max(1,Math.round(sw*scale));canvas.height=Math.max(1,Math.round(sh*scale));
-      canvas.getContext('2d').drawImage(imgCanvas,Math.round(imgCanvas.width*b.x),Math.round(imgCanvas.height*b.y),sw,sh,0,0,canvas.width,canvas.height);
-      try { outputs.push({blob:await canvasToPngBlob(canvas),view:'crop_'+(i+1),region:b}); }
-      finally {releaseCanvas(canvas);}
-    }
-    return outputs;
-  }
-  // Replace basic single-image analysis with a multi-frame-aware handler.
-  $('aiRun').onclick = async () => {
-    let endpoint;
-    try { endpoint = new URL($('aiEndpoint').value.trim()); } catch { $('aiResult').textContent='Enter a valid HTTPS classifier endpoint.'; return; }
-    if (endpoint.protocol!=='https:' || endpoint.username || endpoint.password || endpoint.hash) { $('aiResult').textContent='Use an HTTPS endpoint without credentials or fragments.'; return; }
-    const targets = aiFrames.length ? aiFrames.map((f,i)=>({blob:f.blob,view:'video_frame_'+(i+1),videoFrameTime:f.time})) :
-      (imgBlob?[{blob:originalImportBlob || imgBlob,view:'full_image',videoFrameTime:imageSourceInfo.videoFrameTime}]:[]);
-    if (!targets.length) { $('aiResult').textContent='Import an image or choose a video.'; return; }
-    if (!aiFrames.length && $('aiForensic').checked) {
-      try { targets.push(...await makeForensicCrops()); }
-      catch(e) { $('aiResult').textContent='Unable to prepare forensic crops: '+e.message; return; }
-    }
-    const approved = await askConfirm('Upload for AI analysis?', 'Send '+targets.length+' image view'+(targets.length===1?'':'s')+' to '+endpoint.origin+'? Includes '+(targets.length>1?'video frames or crops':'the imported original')+'. Only use services you trust.', 'Upload');
-    if (!approved || $('aiSheet').hidden) return;
-    if (aiOpenContext && (aiOpenContext.sessionId !== (imgCanvas ? session.id : null) || aiOpenContext.transformKey !== aiTransformKey())) {
-      $('aiResult').textContent = 'Image session or transform changed. Close and reopen AI Check.'; return;
-    }
-    const runSerial = ++aiRunSerial;
-    const analysisEpoch = aiEpoch;
-    const analysisSessionId = imgCanvas ? session.id : null;
-    syncAiHighlight();
-    const analysisTransformKey = aiTransformKey();
-    const analysisTransformRevision = aiTransformRevision;
-    const controller = new AbortController(); aiAbort=controller;
-    $('aiRun').disabled=true; $('aiCancel').hidden=false; $('aiHighlight').disabled=true;
-    aiFrameResults=[]; aiRegions=[]; aiLastAnalysis=null; $('aiFrameResults').replaceChildren();
-    let timedOut = false;
-    const timeout=setTimeout(() => { timedOut = true; controller.abort('timeout'); },60000);
-    try {
-      for (let i=0;i<targets.length;i++) {
-        $('aiResult').textContent='Analyzing '+(i+1)+' of '+targets.length+'...';
-        const result=await aiAnalyzeOne(endpoint.href,targets[i].blob,controller.signal);
-        result.view=targets[i].view; result.videoFrameTime=targets[i].videoFrameTime ?? null;
-        result.sha256=await sha256Blob(targets[i].blob);
-        if (runSerial !== aiRunSerial || controller.signal.aborted || analysisEpoch !== aiEpoch || analysisSessionId !== (imgCanvas ? session.id : null) || analysisTransformKey !== aiTransformKey() || analysisTransformRevision !== aiTransformRevision) throw Error('Analysis context changed');
-        aiFrameResults.push(result);
-        const line=document.createElement('p'); line.textContent=targets[i].view+(targets[i].videoFrameTime!=null?' ('+targets[i].videoFrameTime.toFixed(1)+'s)':'')+': '+result.label+', service confidence '+Math.round(result.score*100)+'%'+(result.band?', band '+result.band:'')+(result.modelId?', model '+result.modelId:'')+(result.modelVersion?' v'+result.modelVersion:'')+(result.regions.length?', '+result.regions.length+' suggested region(s)':'')+(result.subSignals?' (additional signals in JSON report)':'');
-        $('aiFrameResults').append(line);
-      }
-      if (runSerial !== aiRunSerial || analysisEpoch !== aiEpoch || analysisTransformKey !== aiTransformKey() || analysisTransformRevision !== aiTransformRevision) throw Error('Analysis context changed');
-      const labels=aiFrameResults.map(x=>x.label);
-      const summary=labels.every(x=>x==='ai')?'All analyzed samples flagged AI':labels.every(x=>x==='human')?'All analyzed samples flagged human': 'Mixed or uncertain assessments';
-      $('aiResult').textContent=summary+'. Results are not proof. Scores are not combined into a fabricated overall probability. '+$('aiSourceNote').textContent;
-      if (!aiFrames.length) aiRegions=aiFrameResults[0].regions;
-      aiLastAnalysis={sessionId:analysisSessionId,baseW:imgCanvas?session.baseW:null,baseH:imgCanvas?session.baseH:null,transform:imgCanvas?JSON.parse(JSON.stringify(session.transform)):null,analysisMatchesCurrentSession:true,time:new Date().toISOString(),source:$('aiSource').value,modelEndpointOrigin:endpoint.origin,results:aiFrameResults,summary,videoFrameTimes:aiFrames.map(f=>f.time),viewCount:targets.length,transformKey:analysisTransformKey,transformRevision:analysisTransformRevision,epoch:analysisEpoch};
-      syncAiHighlight();
-    } catch(err) {
-      if (runSerial === aiRunSerial && analysisEpoch === aiEpoch && !$('aiSheet').hidden) $('aiResult').textContent = controller.signal.aborted
-        ? (timedOut || controller.signal.reason === 'timeout' ? 'Analysis timed out after 60 seconds.' : controller.signal.reason === 'user' ? 'Analysis canceled by user.' : 'Analysis stopped because the panel or session changed.')
-        : 'Analysis failed: '+err.message+' (partial frame results are shown, not a complete assessment).';
-    }
-    finally { clearTimeout(timeout); if(aiAbort===controller) aiAbort=null;
-      if (runSerial === aiRunSerial && analysisEpoch === aiEpoch) { $('aiRun').disabled=false; $('aiCancel').hidden=true; } }
-  };
-  $('aiHighlight').onclick = () => {
-    syncAiHighlight();
-    if ($('aiHighlight').disabled || !analysisMatchesCurrentSession()) return;
-    const before=snap(), frame=session.transform.crop;
-    for (const b of aiRegions) session.objs.push({id:uid(),t:'rect',c:'#ffd60a',th:'thick',x:frame.x+b.x*frame.w,y:frame.y+b.y*frame.h,w:b.w*frame.w,h:b.h*frame.h});
-    const count = aiRegions.length;
-    aiRegions = []; syncAiHighlight();
-    commitChange(before); aiClose(); toast('Added '+count+' suggested regions as editable rectangles. These are model suggestions, not verified alterations.');
-  };
-  $('aiReport').onclick = async () => {
-    $('aiReportStatus').textContent = '';
-    const raw=$('aiSourceUrl').value.trim(); let sourceUrl='';
-    if (raw) { try { const u=new URL(raw); if (!['http:','https:'].includes(u.protocol)) throw Error(); sourceUrl=u.href; } catch { return void ($('aiReportStatus').textContent = 'Enter a valid HTTP(S) source URL or leave it blank.'); } }
-    let hashes={originalImportedBlob:null,storedImageBlob:null,analyzedBlobs:aiLastAnalysis?.results?.map(x=>({view:x.view,sha256:x.sha256})) || []};
-    try { hashes.originalImportedBlob=await sha256Blob(originalImportBlob); hashes.storedImageBlob=await sha256Blob(imgBlob); }
-    catch(e) { $('aiReportStatus').textContent='Hash unavailable: '+e.message; }
-    const report={app:'QuickMark',reportType:'AI analysis (not proof)',createdAt:new Date().toISOString(),sourceType:$('aiSource').value,sourceUrlProvidedByUser:sourceUrl,sourceUrlVerified:false,localEvidence:$('aiEvidence').textContent,sessionId:imgCanvas?session.id:null,baseW:imgCanvas?session.baseW:null,baseH:imgCanvas?session.baseH:null,transform:imgCanvas?JSON.parse(JSON.stringify(session.transform)):null,evidenceScannedBytes:aiEvidenceScannedBytes,evidenceTruncated:aiEvidenceTruncated,hasExifCamera:aiEvidenceDetails.hasExifCamera,c2paStatus:aiEvidenceDetails.c2paStatus,metadataHints:aiEvidenceDetails.metadataHints,evidenceSessionId:aiEvidenceDetails.sessionId,sourceInfo:imageSourceInfo,sha256:hashes,originalImportAvailable,analysisMatchesCurrentSession:analysisMatchesCurrentSession(),analysis:aiLastAnalysis,limitations:['Model results are probabilistic and unverified by QuickMark','Metadata absence is inconclusive','Video frame samples do not authenticate a full video']};
-    const blob=new Blob([JSON.stringify(report,null,2)],{type:'application/json'}), url=URL.createObjectURL(blob);
-    const link=document.createElement('a'); link.href=url; link.download='quickmark-ai-report.json'; document.body.append(link); link.click(); link.remove(); setTimeout(()=>URL.revokeObjectURL(url),30000);
-    $('aiReportStatus').textContent = Object.values(hashes).some(v=>v===null) ? 'Report downloaded; one or more SHA-256 hashes were unavailable.' : 'Report downloaded.';
-  };
   // Local video frame picker. Never sends the source video to a server.
   let pickerVideoUrl = null;
   let pickerVideoToken = 0;
@@ -4122,14 +3792,16 @@
     $('videoPickerStatus').textContent = 'Scrub to the frame you want to edit.';
     pickerTimeLabel();
   });
-  vp.addEventListener('seeked', pickerTimeLabel);
+  vp.addEventListener('seeked', () => { pickerTimeLabel(); $('videoPickerStatus').textContent = 'Frame ready to capture.'; });
   vp.addEventListener('timeupdate', pickerTimeLabel);
   vp.addEventListener('error', () => { if (!$('videoPickerSheet').hidden) $('videoPickerStatus').textContent = 'This video format is not supported by your browser.'; });
   function seekPicker(t) {
     if (!pickerVideoDuration()) return;
+    $('videoPickerStatus').textContent = 'Seeking…';
     try { vp.pause(); vp.currentTime = Math.min(Math.max(0,t), Math.max(0,pickerVideoDuration()-0.001)); pickerTimeLabel(); }
     catch { $('videoPickerStatus').textContent = 'Unable to seek this video.'; }
   }
+  $('videoTimeGo').onclick = () => { const value = $('videoTimeInput').value.trim(); const m = /^(?:(\d+):)?(\d{1,2}(?:\.\d+)?)$/.exec(value); const seconds = m ? Number(m[1] || 0)*60+Number(m[2]) : NaN; if (!Number.isFinite(seconds) || seconds < 0 || seconds >= pickerVideoDuration()) { $('videoPickerStatus').textContent = 'Invalid time. Enter m:ss.s within video length.'; return; } seekPicker(seconds); };
   $('videoFrameSlider').oninput = e => seekPicker(pickerVideoDuration() * Number(e.target.value)/1000);
   $('videoBack').onclick = () => seekPicker(vp.currentTime-0.1);
   $('videoForward').onclick = () => seekPicker(vp.currentTime+0.1);
@@ -4137,10 +3809,11 @@
   $('videoPickerClose').onclick = closeVideoPicker;
   $('videoUseFrame').onclick = async () => {
     if (!pickerVideoDuration() || vp.readyState < 2 || !vp.videoWidth) { $('videoPickerStatus').textContent = 'Wait for a frame to load.'; return; }
+    if (vp.seeking) { $('videoPickerStatus').textContent = 'Wait for seeking to finish.'; return; }
     const token = pickerVideoToken, t = vp.currentTime;
     $('videoUseFrame').disabled = true;
     try {
-      const scale = Math.min(1, 4096/Math.max(vp.videoWidth,vp.videoHeight));
+      const scale = Math.min(1, 4096/Math.max(vp.videoWidth,vp.videoHeight), Math.sqrt(16_000_000/(vp.videoWidth*vp.videoHeight)));
       const canvas = document.createElement('canvas');
       canvas.width = Math.max(1,Math.round(vp.videoWidth*scale)); canvas.height = Math.max(1,Math.round(vp.videoHeight*scale));
       canvas.getContext('2d').drawImage(vp,0,0,canvas.width,canvas.height);
@@ -4148,37 +3821,11 @@
       releaseCanvas(canvas);
       if (token !== pickerVideoToken) return;
       const ok = await importBlob(blob, 'video-frame.png', null, $('videoPickerStatus'), {sourceType:'video',videoFrameTime:t});
-      if (ok) { closeVideoPicker(); toast('Video frame loaded into editor.'); }
+      if (ok) { $('videoPickerStatus').textContent = 'Frame imported. Choose another time to capture again, or close.'; toast('Video frame loaded into editor.'); }
     } catch(e) { $('videoPickerStatus').textContent = 'Frame import failed: '+e.message; }
     finally { $('videoUseFrame').disabled = false; }
   };
   addEventListener('pagehide', closeVideoPicker);
-  // AI clipboard import. Manual paste box is provided when Clipboard.read is unavailable.
-  async function importClipboardForAi(blob) {
-    const ok = await importBlob(blob,'clipboard-image.png',null,$('aiResult'),{sourceType:'clipboard',videoFrameTime:null});
-    if (ok) openAiCheck();
-  }
-  $('aiClipboard').onclick = async () => {
-    try {
-      if (!navigator.clipboard?.read) throw Error('Clipboard image access unavailable');
-      const items = await navigator.clipboard.read();
-      for (const item of items) {
-        const mime = item.types.find(t => /^image\/(png|jpeg|webp)$/i.test(t));
-        if (mime) { await importClipboardForAi(await item.getType(mime)); return; }
-      }
-      throw Error('No supported image on clipboard');
-    } catch(e) {
-      $('aiPasteWrap').hidden = false; $('aiResult').textContent = e.message + '. Press and hold in the Paste box.';
-      $('aiPasteBox').focus();
-    }
-  };
-  $('aiPasteBox').addEventListener('paste', async e => {
-    const file = [...(e.clipboardData?.files || [])].find(f => f.type.startsWith('image/'));
-    e.preventDefault();
-    $('aiPasteBox').textContent = '';
-    if (file) await importClipboardForAi(file);
-    else $('aiResult').textContent = 'Paste an image, not a link. Use Photos or Files if needed.';
-  });
   // --- Boot ---
   dbReady = openDB().then((d) => (db = d));
   initTabLock();
