@@ -3735,7 +3735,7 @@
 
   // AI Clues V1: on-device metadata hints only; no network and no claimed signature validation.
   let cluesToken = 0;
-  function resetAiState() { ++cluesToken; $('cluesBadge').hidden = true; $('cluesStatus').textContent = 'No clues found. Authenticity and editing history are unknown.'; }
+  function resetAiState() { window.QMClues.reset(); }
   const aiClose = () => { $('cluesSheet').hidden = true; };
   $('cluesClose').onclick = aiClose;
   $('btnClues').onclick = () => { closeMorePanel(); $('cluesSheet').hidden = false; };
@@ -3792,19 +3792,12 @@
     return [...new Set(findings)];
   }
   async function inspectOriginalClues(blob) {
-    const token = ++cluesToken;
-    $('cluesBadge').hidden = true;
-    $('cluesStatus').textContent = 'Inspecting original file locally…';
-    if (!blob) { $('cluesStatus').textContent = 'Original file unavailable; clues cannot be checked.'; return; }
+    let findings = [];
     try {
-      const bytes = await blob.slice(0,Math.min(blob.size, 8*1024*1024)).arrayBuffer();
-      const findings = classifyMetadataHints(extractMetadataSections(bytes));
-      if (token !== cluesToken) return;
-      if (findings.length) {
-        $('cluesBadge').hidden = false;
-        $('cluesStatus').textContent = 'Unverified AI clue / editing metadata: ' + findings.join('; ') + '. These hints are not verified. Ordinary editing is not evidence of AI use.';
-      } else $('cluesStatus').textContent = 'No clues found. Authenticity and editing history are unknown.';
-    } catch { if (token === cluesToken) $('cluesStatus').textContent = 'Original file could not be inspected.'; }
+      if (blob) findings = classifyMetadataHints(extractMetadataSections(await blob.slice(0, 8 * 1024 * 1024).arrayBuffer()))
+        .filter((f) => !/C2PA credential container/.test(f));
+    } catch {}
+    return window.QMClues.inspect(blob, findings);
   }
   // Local video frame picker. Never sends the source video to a server.
   let pickerVideoUrl = null;

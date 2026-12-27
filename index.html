@@ -6,11 +6,12 @@
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#161d26" media="(prefers-color-scheme: dark)">
 <title>QuickMark — Fast Image Annotation</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data: blob:; media-src blob:; connect-src https:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src data: blob:; media-src blob:; connect-src 'self' https:; base-uri 'none'; form-action 'none'">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
 <header id="topbar" aria-label="Primary actions">
+  <button type="button" id="btnClues" class="icon-btn" aria-label="AI Clues" title="AI Clues"><b aria-hidden="true">AI</b><span class="lbl">Clues</span><span id="cluesBadge" hidden></span></button>
   <button type="button" id="btnNew" class="icon-btn" aria-label="New image or clear saved work" title="New / Clear">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
     <span class="lbl">New</span>
@@ -26,10 +27,6 @@
   <button type="button" id="btnClearEdits" class="icon-btn" aria-label="Clear all edits (undo all)" title="Clear all edits (Undo All)" disabled>
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>
     <span class="lbl">Clear</span>
-  </button>
-  <button type="button" id="btnFit" class="icon-btn" aria-label="Fit image to screen" title="Fit to screen (0)" disabled>
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
-    <span class="lbl">Fit</span>
   </button>
   <div class="spacer"></div>
   <button type="button" id="btnQuickCopy" class="icon-btn desktop-only" aria-label="Copy annotated image" title="Copy image" disabled>
@@ -119,8 +116,11 @@
   </section>
 </main>
 
-<div id="morePanel" class="more-panel" role="region" aria-label="More tools and actions" hidden><button type="button" id="btnClues" class="tool-btn">Metadata hints (unverified) <span id="cluesBadge" hidden aria-label="Unverified AI metadata clue">●</span></button>
-  <div class="more-grid">
+<div id="morePanel" class="more-panel" role="region" aria-label="More tools and actions" hidden><div class="more-grid">
+  <button type="button" id="btnFit" class="tool-btn" aria-label="Fit image to screen" title="Fit to screen (0)" disabled>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
+    <span >Fit</span>
+  </button>
   <button type="button" data-t="arrow" class="tool-btn" aria-pressed="false">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19L19 5M10 5h9v9"/></svg>
     <span>Arrow</span>
@@ -467,9 +467,10 @@
 </div>
 
 <div id="cluesSheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="cluesTitle" hidden><div class="sheet-inner">
-<div class="sheet-head"><h2 id="cluesTitle">Metadata hints (unverified)</h2><button id="cluesClose" type="button">Close</button></div>
-<p id="cluesStatus" role="status" aria-live="polite">No clues found. This does not mean the image is real.</p>
-<p class="sheet-desc">Local IPTC/XMP and generator hints only. This build cannot verify C2PA signatures, issuer trust, or whether edits were AI-assisted. No files are uploaded.</p>
+<div class="sheet-head"><h2 id="cluesTitle">AI Clues</h2><button id="cluesClose" type="button">Close</button></div>
+<p><b id="cluesMark" aria-hidden="true">?</b> <strong id="cluesStatus" role="status" aria-live="polite">Import an image to check its original file.</strong></p>
+<dl id="cluesRows"></dl>
+<p class="sheet-desc">Credentials record what a signer declared; they do not prove the whole story. Images are never uploaded.</p>
 </div></div>
 <div id="videoPickerSheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="videoPickerTitle" hidden><div class="sheet-inner video-picker-inner">
 <div class="sheet-head"><h2 id="videoPickerTitle">Choose video frame</h2><button type="button" id="videoPickerClose">Close</button></div>
@@ -481,6 +482,7 @@
 <button type="button" id="videoUseFrame" class="go">Use Frame in Editor</button>
 <p class="sheet-desc">Frame extraction stays on this device. Imported frame becomes an editable PNG. This does not authenticate the video.</p>
 </div></div>
+<script src="clues.js" defer></script>
 <script src="app.js" defer></script>
 </body>
 </html>

@@ -23,3 +23,6 @@ CSP now includes `media-src blob:` for local video. The leftover `syncAiHighligh
 
 ## Responsive desktop header correction
 Desktop (560 px and wider) now gives icon-and-label buttons intrinsic width and spacing; narrow phones retain 44 px icon-only touch targets. This addresses the reported label overlap, but visual browser validation is still required.
+
+## AI Clues verification (this replaces the earlier AI Clues notes)
+C2PA signatures and trust are checked on the device with @contentauth/c2pa-web 0.17.3 (vendor/) against the C2PA trust lists from c2pa-org/conformance-public, fetched December 2026. Refresh those lists periodically. Certificate revocation is not checked online and remote manifests are not fetched. Metadata hints remain unverified.
