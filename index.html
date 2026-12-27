@@ -11,7 +11,6 @@
 </head>
 <body>
 <header id="topbar" aria-label="Primary actions">
-  <button type="button" id="btnClues" class="icon-btn" aria-label="AI Clues" title="AI Clues"><b aria-hidden="true">AI</b><span class="lbl">Clues</span><span id="cluesBadge" hidden></span></button>
   <button type="button" id="btnNew" class="icon-btn" aria-label="New image or clear saved work" title="New / Clear">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
     <span class="lbl">New</span>
@@ -29,9 +28,9 @@
     <span class="lbl">Clear</span>
   </button>
   <div class="spacer"></div>
-  <button type="button" id="btnQuickCopy" class="icon-btn desktop-only" aria-label="Copy annotated image" title="Copy image" disabled>
+  <button type="button" id="btnQuickCopy" class="icon-btn" aria-label="Copy annotated image" title="Copy image" disabled>
     <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-    <span>Copy</span>
+    <span class="lbl">Copy</span>
   </button>
   <button type="button" id="btnExport" class="go export-btn" aria-label="Export, copy, share or download image" disabled>
     <span>Export</span>
@@ -66,7 +65,7 @@
     <div class="empty-card">
       <div class="brand-mark" aria-hidden="true">QM</div>
       <h1>QuickMark</h1>
-      <p class="subtitle">Import a screenshot, mark it up, and send it straight to chat.</p>
+      <p class="subtitle">Annotate images, check Content Credentials, and share.</p>
 
       <div class="import-actions">
         <button type="button" id="btnPaste" class="go big-btn">
@@ -94,6 +93,8 @@
         </div>
         <label class="btn big-btn" for="emptyVideo">Video<input id="emptyVideo" type="file" accept="video/*" class="sr-only"></label>
       </div>
+      <button type="button" id="btnPasteCheck" class="btn big-btn">Paste &amp; Check AI</button>
+      <p class="check-note">Check Content Credentials and metadata for information about AI generation or editing.</p>
 
       <form id="urlForm" class="url-block" novalidate>
         <div class="url-field-row">
@@ -195,6 +196,7 @@
 </div>
 
 <div id="ctxbar" aria-label="Tool options" hidden>
+  <button type="button" id="btnClues" aria-haspopup="dialog"><span>AI Check</span><span id="cluesBadge" hidden></span></button>
   <div class="ctx-scroll">
     <div id="colorGroup" class="ctx-group" role="group" aria-label="Color">
       <button type="button" class="swatch" data-c="#e5232b" style="--sw:#e5232b" aria-label="Red" aria-pressed="true"></button>
@@ -467,10 +469,13 @@
 </div>
 
 <div id="cluesSheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="cluesTitle" hidden><div class="sheet-inner">
-<div class="sheet-head"><h2 id="cluesTitle">AI Clues</h2><button id="cluesClose" type="button">Close</button></div>
-<p><b id="cluesMark" aria-hidden="true">?</b> <strong id="cluesStatus" role="status" aria-live="polite">Import an image to check its original file.</strong></p>
+<div class="sheet-head"><h2 id="cluesTitle">AI Check Results</h2><button id="cluesClose" type="button">Close</button></div>
+<p><b id="cluesMark" aria-hidden="true">?</b> <strong id="cluesStatus" role="status" aria-live="polite">No image to check.</strong></p>
 <dl id="cluesRows"></dl>
-<p class="sheet-desc">Credentials record what a signer declared; they do not prove the whole story. Images are never uploaded.</p>
+<p id="cluesWhy"></p>
+<button type="button" id="cluesAgain" class="btn" hidden>Check again</button>
+<button type="button" id="cluesReimport" class="btn" hidden>Import original file</button>
+<p class="sheet-desc">AI Check reads credentials and metadata. It does not judge the picture itself, and images are never uploaded.</p>
 </div></div>
 <div id="videoPickerSheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="videoPickerTitle" hidden><div class="sheet-inner video-picker-inner">
 <div class="sheet-head"><h2 id="videoPickerTitle">Choose video frame</h2><button type="button" id="videoPickerClose">Close</button></div>

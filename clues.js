@@ -1,4 +1,4 @@
-// AI Clues: credential results come only from C2PA verification on this device.
+// AI Check: credential results come only from C2PA verification on this device.
 (() => {
   const $ = (id) => document.getElementById(id);
   let token = 0, sdk;
@@ -10,17 +10,23 @@
     return { c2pa, anchors: pems.join('\n') };
   })().catch((e) => { sdk = null; throw e; }));
 
-  const ICON = { generated: 'AI', edited: '●', recorded: '●', possible: '⚠', none: '?', invalid: '✕', unknown: '○', error: '!' };
-  function show(kind, title, rows = {}) {
+  const ICON = { generated: 'AI', edited: '●', recorded: '●', possible: '⚠', none: '?', invalid: '✕', unknown: '○', error: '!', unavailable: '?', idle: '', busy: '' };
+  const NOTE = 'Copied images and screenshots often lose this information. This does not show the image is real or human-made.';
+  const NONE = 'No verifiable AI information found.';
+  function show(kind, title, rows = {}, why = '') {
     $('cluesStatus').textContent = title;
     $('cluesSheet').dataset.result = $('btnClues').dataset.result = kind;
-    $('cluesBadge').textContent = ICON[kind];
-    $('cluesBadge').hidden = kind === 'none';
-    $('cluesMark').textContent = ICON[kind];
+    $('cluesSheet').setAttribute('aria-busy', String(kind === 'busy'));
+    $('cluesBadge').textContent = $('cluesMark').textContent = ICON[kind];
+    $('cluesBadge').hidden = !ICON[kind] || kind === 'none';
+    $('cluesAgain').hidden = kind === 'busy' || kind === 'idle' || kind === 'unavailable';
+    $('cluesReimport').hidden = kind !== 'unavailable';
+    $('cluesWhy').textContent = why;
     $('cluesRows').replaceChildren(...Object.entries(rows).flatMap(([k, v]) => {
-      const a = document.createElement('dt'), b = document.createElement('dd'); a.textContent = k; b.textContent = v; return [a, b];
+      const x = document.createElement('dt'), y = document.createElement('dd'); x.textContent = k; y.textContent = v; return [x, y];
     }));
   }
+  const table = (cred, gen, edit, soft) => ({ 'Content Credentials': cred, 'AI generation': gen, 'AI editing': edit, 'Editing software': soft });
 
   // Reads what the credential says. Only call it "verified" for a Trusted store.
   function read(store) {
@@ -44,54 +50,59 @@
     return { generated, aiEdited, edited, software: [...software].join(', ') || 'Not recorded' };
   }
 
-  function unverified(findings, note) {
-    const ai = findings.some((f) => /AI|Generator/.test(f) && !/Editing/.test(f));
-    const editing = findings.some((f) => /Editing/.test(f));
-    const rows = {
-      'AI use': ai ? 'Possible (unverified metadata)' : 'Unknown',
-      Editing: editing ? 'Recorded in metadata (unverified)' : 'Unknown',
-      Software: editing ? 'See details (unverified)' : 'Unknown',
-      Credentials: note
-    };
-    if (findings.length) rows.Details = findings.join('; ');
-    if (ai) show('possible', 'Possible AI involvement (unverified)', rows);
-    else show('none', 'No clues found. Cannot tell whether the image is AI-generated, edited or original', rows);
+  function unverified(findings, cred) {
+    const gen = findings.some((f) => /AI-generat|Generator|source-type|source type/.test(f));
+    const soft = findings.some((f) => /Editing/.test(f));
+    const rows = table(cred, gen ? 'Possible (unverified metadata)' : 'Unknown', 'Unknown', soft ? 'Editing software or history recorded (unverified)' : 'Unknown');
+    if (findings.length) rows['Found in file'] = findings.join('; ');
+    if (gen) show('possible', 'Possible AI involvement (unverified)', rows, 'Metadata can be added or changed by anyone, so this is only a hint.');
+    else show('none', NONE, rows, NOTE);
   }
 
   async function inspect(blob, findings) {
     const mine = ++token;
-    if (!blob) return show('none', 'No clues found. Cannot tell whether the image is AI-generated, edited or original', { Credentials: 'Original file unavailable. Import it again to check.' });
-    show('none', 'Checking the original file on this device…');
     try {
-      // Cheap byte search first, so the large verifier only loads when needed.
+      show('busy', 'Reading image metadata…');
       const text = new TextDecoder('latin1').decode(await blob.arrayBuffer());
-      if (!/c2pa/.test(text)) { if (mine === token) unverified(findings, 'None found in this file'); return; }
+      if (mine !== token) return false;
+      if (!/c2pa/.test(text)) { unverified(findings, 'None found in this file'); return true; }
+      show('busy', 'Checking Content Credentials…');
       const { c2pa, anchors } = await load();
       const reader = await C2PA.Reader.fromBlob(c2pa, blob.type, blob, new C2PA.Context({
         verify: { verifyTrust: true, remoteManifestFetch: false, ocspFetch: false },
         trust: { trustAnchors: anchors }
       }));
-      if (!reader) { if (mine === token) unverified(findings, 'No readable credential in this file'); return; }
-      const store = await reader.manifestStore(); await reader.free();
-      if (mine !== token) return;
+      if (!reader) { if (mine !== token) return false; unverified(findings, 'No readable credential in this file'); return true; }
+      let store;
+      try { store = await reader.manifestStore(); } finally { await reader.free(); }
+      if (mine !== token) return false;
       const r = read(store), state = store.validation_state;
-      const ai = r.generated ? 'AI-generated' : r.aiEdited ? 'AI-edited' : 'No AI use disclosed';
+      const gen = r.generated ? 'Declared' : 'Not declared', edit = r.aiEdited ? 'Declared' : 'Not declared';
       if (state !== 'Trusted') {
         const bad = state !== 'Valid';
-        return show(bad ? 'invalid' : 'unknown', bad ? 'Credential altered or invalid' : 'Signer not recognized', {
-          'AI use': ai + ' (claimed, not verified)', Editing: (r.edited ? 'Recorded' : 'None listed') + ' (claimed, not verified)',
-          Software: r.software + ' (claimed)', Credentials: bad ? 'Failed validation' : 'Signature matches the file, but the signer is not on the trust list'
-        });
+        const claim = (v) => v + ' (claimed, not verified)';
+        show(bad ? 'invalid' : 'unknown', bad ? 'Credential invalid or altered.' : 'Content Credentials found, but the signer is not trusted.',
+          table(bad ? 'Failed validation' : 'Signature valid, signer not on the trust list', claim(gen), claim(edit), r.software + ' (claimed)'),
+          bad ? 'The credential did not pass validation, so its statements cannot be relied on.' : 'The signature matches the file, but who signed it is not recognized.');
+        return true;
       }
-      const rows = { 'AI use': ai, Editing: r.edited || r.aiEdited ? 'Recorded' : 'None listed', Software: r.software, Credentials: 'Valid and trusted' };
-      if (r.generated) show('generated', 'Credential says AI-generated', rows);
-      else if (r.aiEdited) show('edited', 'Credential says AI-edited', rows);
-      else if (r.edited) show('recorded', 'Editing recorded. No AI use disclosed', rows);
-      else { show('none', 'No clues found. Cannot tell whether the image is AI-generated, edited or original', rows); $('cluesBadge').hidden = true; }
+      const rows = table('Valid and trusted', gen, edit, r.software);
+      const why = 'This is what a trusted signer declared. It does not independently prove every claim about the image.';
+      if (r.generated) show('generated', 'Verified credential declares AI generation', rows, why);
+      else if (r.aiEdited) show('edited', 'Verified credential declares AI-assisted editing', rows, why);
+      else if (r.edited) show('recorded', 'Verified credential records editing without disclosed AI use', rows, why);
+      else show('none', NONE, rows, why + ' ' + NOTE);
     } catch (e) {
-      console.warn('AI Clues', e);
-      if (mine === token) show('error', 'Credential check could not be completed', { Credentials: 'A credential may be present but was not verified. Check your connection and import again.' });
+      console.warn('AI Check', e);
+      if (mine !== token) return false;
+      show('error', 'Check unsuccessful. Verification could not be completed.', table('Not verified', 'Unknown', 'Unknown', 'Unknown'),
+        'This says nothing about whether the image was altered. Check your connection, then tap Check again.');
     }
+    return true;
   }
-  window.QMClues = { inspect, reset: () => { ++token; show('none', 'Import an image to check its original file.'); } };
+  window.QMClues = {
+    inspect,
+    reset: () => { ++token; show('idle', 'No image to check.'); },
+    unavailable: () => { ++token; show('unavailable', 'Original image unavailable. Reimport the original file to check its credentials.'); }
+  };
 })();

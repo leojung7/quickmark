@@ -1147,11 +1147,19 @@ button svg, .btn svg {
   #topbar .export-btn { width: 64px; min-width: 64px; flex: 0 0 64px; padding: 0 4px; }
 }
 
-/* AI Clues */
-#btnClues { position: relative; }
-#cluesBadge { position: absolute; top: 2px; right: 2px; font: 700 10px system-ui; line-height: 14px; }
+/* AI Check */
+#ctxbar:not([hidden]) { display: flex; align-items: center; }
+#ctxbar .ctx-scroll { flex: 1; min-width: 0; overflow: hidden; }
+#ctxbar .ctx-group { flex: 0 1 auto; min-width: 0; max-width: 100%; overflow-x: auto; justify-content: safe center; padding: 4px; }
+#btnClues { flex: 0 0 auto; min-width: 44px; min-height: 44px; margin-left: max(6px, env(safe-area-inset-left)); padding: 0 8px; font: 600 13px system-ui; white-space: nowrap; border-radius: 8px; border: 1px solid currentColor; background: transparent; color: inherit; }
+#cluesBadge { margin-left: 4px; }
+[data-result="busy"] #cluesMark, #btnClues[data-result="busy"]::after { content: ""; display: inline-block; width: 12px; height: 12px; margin-left: 4px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: qm-spin .8s linear infinite; }
+@keyframes qm-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { [data-result="busy"] #cluesMark, #btnClues[data-result="busy"]::after { animation: none; } }
 [data-result="edited"] #cluesBadge, [data-result="edited"] #cluesMark { color: #d96c00; }
 [data-result="recorded"] #cluesBadge, [data-result="recorded"] #cluesMark { color: #2f7de1; }
 [data-result="invalid"] #cluesBadge, [data-result="invalid"] #cluesMark { color: #d62f2f; }
+#cluesSheet .sheet-inner { max-height: 90dvh; overflow-y: auto; }
 #cluesRows { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; }
 #cluesRows dd { margin: 0; overflow-wrap: anywhere; }
+.check-note { font-size: 13px; margin: 4px 0 8px; }

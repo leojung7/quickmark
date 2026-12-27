@@ -504,6 +504,7 @@
       }
       imgCanvas = decoded.canvas;
       imgBlob = rec.blob; originalImportBlob = rec.blob; originalImportAvailable = false;
+      window.QMClues.unavailable();
     imageSourceInfo = rec.sourceInfo && typeof rec.sourceInfo === 'object' ? {sourceType:String(rec.sourceInfo.sourceType||'restored'),videoFrameTime:Number.isFinite(rec.sourceInfo.videoFrameTime)?rec.sourceInfo.videoFrameTime:null} : {sourceType:'restored',videoFrameTime:null};
       session = {
         id: rec.sessionId || uid(),
@@ -726,7 +727,6 @@
     ui?.setLoading(true);
     try {
       const ok = await loadImageBlob(blob, name, { statusEl, reqSeq: id, sourceInfo });
-      if (ok) void inspectOriginalClues(blob);
       return ok;
     }
     finally { endImport(id); }
@@ -818,6 +818,7 @@
     imgCanvas = decoded.canvas;
     imgBlob = storedBlob;
     originalImportBlob = blob; originalImportAvailable = true;
+    void runAiCheck(blob);
     imageSourceInfo = opts.sourceInfo || {sourceType:'image',videoFrameTime:null};
     hasActiveEdit = true;
     cropMode = false;
@@ -3099,7 +3100,7 @@
     const hasImg = !!imgCanvas;
     $('empty').hidden = hasImg;
     $('toolbar').hidden = !hasImg || cropMode;
-    $('ctxbar').hidden = !hasImg || cropMode || !(new Set(['circle','note','text','pen','highlight','rect','line','arrow','redact']).has(tool) || !!getSelected() || ctxbarExplicit);
+    $('ctxbar').hidden = !hasImg || cropMode;
     $('btnUndo').disabled = !hasImg || !past.length || cropMode;
     $('btnRedo').disabled = !hasImg || !future.length || cropMode;
     $('btnFit').disabled = !hasImg;
@@ -3738,7 +3739,6 @@
   function resetAiState() { window.QMClues.reset(); }
   const aiClose = () => { $('cluesSheet').hidden = true; };
   $('cluesClose').onclick = aiClose;
-  $('btnClues').onclick = () => { closeMorePanel(); $('cluesSheet').hidden = false; };
   // Structured local JPEG/PNG/WebP metadata extraction. No remote manifests or trust claims.
   function extractMetadataSections(buffer) {
     const u = new Uint8Array(buffer), v = new DataView(buffer);
@@ -3791,14 +3791,30 @@
     }
     return [...new Set(findings)];
   }
-  async function inspectOriginalClues(blob) {
-    let findings = [];
-    try {
-      if (blob) findings = classifyMetadataHints(extractMetadataSections(await blob.slice(0, 8 * 1024 * 1024).arrayBuffer()))
-        .filter((f) => !/C2PA credential container/.test(f));
-    } catch {}
-    return window.QMClues.inspect(blob, findings);
+  // One check per imported image; the panel opens by itself only after Paste & Check AI.
+  let checkIntent = false, checking = null;
+  function openAiCheck() { closeMorePanel(); $('cluesSheet').hidden = false; }
+  function runAiCheck(blob) {
+    const open = checkIntent; checkIntent = false;
+    if (checking === blob) return;
+    checking = blob;
+    void (async () => {
+      let findings = [], current = false;
+      try {
+        findings = classifyMetadataHints(extractMetadataSections(await blob.slice(0, 8 * 1024 * 1024).arrayBuffer()))
+          .filter((f) => !/C2PA credential container/.test(f));
+      } catch {}
+      if (blob === originalImportBlob) current = await window.QMClues.inspect(blob, findings);
+      if (checking === blob) checking = null;
+      if (open && current && blob === originalImportBlob) openAiCheck();
+    })();
   }
+  $('btnClues').onclick = openAiCheck;
+  $('cluesAgain').onclick = () => { if (originalImportAvailable) runAiCheck(originalImportBlob); };
+  $('cluesReimport').onclick = () => { aiClose(); $('btnImportPanel').click(); };
+  $('btnPaste').addEventListener('click', () => { checkIntent = false; });
+  $('btnPasteCheck').onclick = () => { checkIntent = true; $('btnPaste').onclick(); };
+
   // Local video frame picker. Never sends the source video to a server.
   let pickerVideoUrl = null;
   let pickerVideoToken = 0;
