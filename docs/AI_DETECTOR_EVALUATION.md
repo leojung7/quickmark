@@ -23,6 +23,10 @@ The model card reports 97.0% balanced accuracy on its WildRF test set, 96.9% on 
 
 These are publisher-reported results measured through the publisher's own browser extension pipeline. They are useful for selecting a candidate, not proof that QuickMark will achieve the same performance. The 60-image screenshot sample is especially too small to justify a strong universal claim.
 
+## Prototype implementation caveat
+
+The current browser prototype is a plumbing experiment, not yet a validated reproduction of the model publisher's preprocessing pipeline. It uses a browser Canvas center-crop/resample path; the model card specifies a shortest-edge resize to 440 px with bilinear interpolation followed by a 384 px center crop. Canvas resampling behavior is browser-dependent and is not guaranteed to match that reference exactly. Before collecting accuracy results or comparing scores across browsers, implement or validate preprocessing against the reference pipeline with fixed test images and tensor/output comparisons.
+
 ## Why this is only a candidate
 
 Independent research has found substantial performance drops when detectors are tested on real-world data, unseen generator families, image degradation, and changed preprocessing. A detector can also learn shortcuts associated with resizing, compression, image dimensions, or dataset construction. High benchmark accuracy must not be presented as a guarantee about an individual image.
