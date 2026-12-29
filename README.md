@@ -17,9 +17,9 @@ Reads Content Credentials (C2PA) and metadata in the original imported file. It 
 
 Content Credentials are signed records of how a file was made or edited. "Verified" means the signature validated and the signer is on the bundled C2PA trust list; it reports what the signer declared, not independent proof. Untrusted, invalid and metadata-only findings are unverified.
 
-Privacy: checking happens on the device; images are not uploaded. Importing by link downloads from that website.
+Privacy: checking happens on the device; images are not uploaded. Importing by link downloads from that website. The metadata hint scan is bounded to the first 8 MB to limit memory use; a marker not found in that region is not proof that the file has no credentials.
 
 Limits: copies, screenshots and restored sessions usually lose or lack the original data. Revocation and remote manifests are not checked. Verification needs HTTPS. Browser support on iOS and Android needs physical-device testing. Verifier: @contentauth/c2pa-web 0.17.3 in vendor/; refresh the trust lists periodically.
 
 ## Testing
-`python3 tests/test_static.py` runs static checks only. Mobile layout, clipboard, sharing and keyboard behaviour need physical-device testing.
+`python3 tests/test_static.py` runs static checks only, including checks that C2PA metadata inspection uses a bounded read and does not copy the entire original file into memory. Mobile layout, clipboard, sharing, C2PA verification and keyboard behaviour still need real-browser and physical-device testing. This project does not include an AI-image classifier; Content Credentials and metadata are provenance clues, not image-content detection.
