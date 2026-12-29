@@ -42,10 +42,12 @@ assert '1414b9aafaa01a644ed706224973f09b53a1388282104409862df9893b1b962b' in det
 assert 'crypto.subtle.digest' in detector and "credentials:'omit'" in detector
 assert 'quickmark-detectra-production-v1' in detector
 assert 'window.QMDetector' in detector and 'function setImage' in detector
-assert 'not a probability' in detector and 'image not uploaded' in detector
+assert 'not a validated probability' in detector and 'image not uploaded' in detector
 assert "window.QMDetector?.setImage(blob" in js
 assert "window.QMDetector?.setImage(null)" in js
 assert 'id="visualAiDownload"' in html and 'id="visualAiAnalyze"' in html
-assert 'visualAiMeter' in html and 'LOWER AI SIGNAL' in html and 'HIGHER AI SIGNAL' in html
+assert 'id="visualAiMeter"' in html and 'LOWER AI SIGNAL' in html and 'HIGHER AI SIGNAL' in html
+assert 'id="visualAiTitle"' in html and 'aria-labelledby="visualAiTitle"' in html
+assert 'visual-ai-check-heading' in html and 'visual-ai-check-actions' in html
 assert 'detector.js' in html and 'https://cdn.jsdelivr.net' in html
 print('PASS: production Visual AI Detection uses pinned checksum-verified model, explicit opt-in, local-only inference, and separates provenance from detector estimates')
