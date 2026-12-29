@@ -165,7 +165,7 @@
       if (displayScore >= 35 && displayScore <= 65) {
         summary = 'Inconclusive — the model output is near the middle of its scale.';
       } else if (displayScore < 35) {
-        summary = 'Lower AI-detector signal — AI images, including some made with Gemini, can score this low.';
+        summary = 'Lower AI-detector signal — AI-generated images can sometimes score this low.';
       } else {
         summary = 'Higher AI-detector signal — this is not proof that the image is AI-generated.';
       }
