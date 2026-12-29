@@ -8,7 +8,7 @@
   const ORT_VERSION = '1.20.1';
   const INPUT_SIZE = 384, RESIZE_EDGE = 440;
   const MEAN = [0.485, 0.456, 0.406], STD = [0.229, 0.224, 0.225];
-  const MAX_IMAGE_BYTES = 40 * 1024 * 1024, MAX_PIXELS = 16000000;
+  const MAX_IMAGE_BYTES = 40 * 1024 * 1024, MAX_PIXELS = 16000000, MAX_RESIZED_PIXELS = 16000000;
   let selectedFile = null, previewUrl = null, modelBytes = null, session = null;
   let ortBundle = null, aborter = null, busy = false;
 
@@ -143,6 +143,9 @@
     const scale = RESIZE_EDGE / Math.min(w0, h0);
     const resizedW = Math.max(INPUT_SIZE, Math.round(w0 * scale));
     const resizedH = Math.max(INPUT_SIZE, Math.round(h0 * scale));
+    if (resizedW * resizedH > MAX_RESIZED_PIXELS) {
+      throw new Error('This image has an extreme aspect ratio and is too large to resize safely in this browser.');
+    }
     const canvas = typeof OffscreenCanvas === 'function'
       ? new OffscreenCanvas(resizedW, resizedH)
       : Object.assign(document.createElement('canvas'), { width: resizedW, height: resizedH });
@@ -177,19 +180,28 @@
     $('progress').value = 0;
     $('resultPanel').hidden = true;
     try {
-      if (!session) {
-        const bytes = await readModel((p, message) => { $('progress').value = p; status(message); });
-        const ready = await createSession(bytes);
-        session = ready.session;
-        modelBytes = null; // The runtime now owns the initialized model; release the download buffer.
-        window.qmDetectorEngine = ready.engine;
-        window.qmOrt = ready.ort;
-      }
       status('Preparing the selected image locally…');
-      const bitmap = await decodeImage(selectedFile);
-      let tensor, output, score, elapsed;
+      let bitmap, tensor, output, score, elapsed;
       try {
-        tensor = preprocess(bitmap, window.qmOrt);
+        bitmap = await decodeImage(selectedFile);
+        tensor = preprocess(bitmap, window.qmOrt || { Tensor: window.ort?.Tensor });
+        if (typeof bitmap.close === 'function') bitmap.close();
+        bitmap = null;
+
+        // Do not download the model until the selected image has decoded and passed
+        // the pixel/aspect-ratio limits.
+        if (!session) {
+          const bytes = await readModel((p, message) => { $('progress').value = p; status(message); });
+          const ready = await createSession(bytes);
+          session = ready.session;
+          modelBytes = null; // The runtime now owns the initialized model; release the download buffer.
+          window.qmDetectorEngine = ready.engine;
+          window.qmOrt = ready.ort;
+          // Rebuild the tensor with the initialized runtime's Tensor constructor.
+          tensor.dispose();
+          tensor = preprocess(await decodeImage(selectedFile), window.qmOrt);
+        }
+
         status('Analyzing locally…');
         const started = performance.now();
         output = await session.run({ [session.inputNames[0]]: tensor });
@@ -204,7 +216,7 @@
             try { value?.dispose?.(); } catch {}
           }
         }
-        if (typeof bitmap.close === 'function') bitmap.close();
+        if (bitmap && typeof bitmap.close === 'function') bitmap.close();
       }
       $('resultScore').textContent = 'Raw model score: ' + (score * 100).toFixed(1) + ' / 100';
       const rows = [
