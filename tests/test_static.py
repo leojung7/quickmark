@@ -52,7 +52,9 @@ assert 'Upload new image' in html and 'Paste new image' in html
 assert "$('cluesPasteNew').onclick" in js and "$('cluesNewFile').onchange" in js
 assert 'emptyImport.pasteImage(true)' in js
 assert 'Inconclusive — the model output is near the middle' in detector
-assert 'Lower AI-detector signal' in detector and 'Higher AI-detector signal' in detector
+assert 'Lower AI-detector signal — AI-generated images can sometimes score this low.' in detector
+assert 'Gemini' not in detector
+assert 'Higher AI-detector signal' in detector
 assert 'id="visualAiTitle"' in html and 'aria-labelledby="visualAiTitle"' in html
 assert 'visual-ai-check-heading' in html and 'visual-ai-check-actions' in html
 assert 'detector.js' in html and 'cdn.jsdelivr.net' not in html and 'cdn.jsdelivr.net' not in detector
