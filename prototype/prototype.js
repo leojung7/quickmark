@@ -8,7 +8,7 @@
   const ORT_VERSION = '1.20.1';
   const INPUT_SIZE = 384, RESIZE_EDGE = 440;
   const MEAN = [0.485, 0.456, 0.406], STD = [0.229, 0.224, 0.225];
-  const MAX_IMAGE_BYTES = 40 * 1024 * 1024, MAX_PIXELS = 40000000;
+  const MAX_IMAGE_BYTES = 40 * 1024 * 1024, MAX_PIXELS = 16000000;
   let selectedFile = null, previewUrl = null, modelBytes = null, session = null;
   let ortBundle = null, aborter = null, busy = false;
 
@@ -122,7 +122,10 @@
     throw new Error('Neither WebGPU nor WebAssembly could start this model. ' + (lastError?.message || ''));
   }
   async function decodeImage(file) {
-    if (typeof createImageBitmap === 'function') return createImageBitmap(file, { colorSpaceConversion: 'none' });
+    if (typeof createImageBitmap === 'function') {
+      try { return await createImageBitmap(file, { colorSpaceConversion: 'none' }); }
+      catch { /* Try the browser's image-element decoder as a compatibility fallback. */ }
+    }
     const url = URL.createObjectURL(file);
     try {
       const img = new Image();
@@ -133,21 +136,31 @@
   }
   function preprocess(bitmap, ort) {
     const w0 = bitmap.width, h0 = bitmap.height;
-    if (!w0 || !h0 || w0 * h0 > MAX_PIXELS) throw new Error('Image dimensions are too large for this prototype (maximum 40 megapixels).');
+    if (!w0 || !h0 || w0 * h0 > MAX_PIXELS) throw new Error('Image dimensions are too large for this prototype (maximum 16 megapixels).');
+
+    // Match the model's reference transform: resize the shortest edge to 440
+    // first, then take a centered 384px crop from that resized image.
     const scale = RESIZE_EDGE / Math.min(w0, h0);
     const resizedW = Math.max(INPUT_SIZE, Math.round(w0 * scale));
     const resizedH = Math.max(INPUT_SIZE, Math.round(h0 * scale));
-    const sx = Math.floor((resizedW - INPUT_SIZE) / 2) / scale;
-    const sy = Math.floor((resizedH - INPUT_SIZE) / 2) / scale;
-    const sw = INPUT_SIZE / scale, sh = INPUT_SIZE / scale;
-    const canvas = document.createElement('canvas');
-    canvas.width = INPUT_SIZE; canvas.height = INPUT_SIZE;
-    const ctx = canvas.getContext('2d', { willReadFrequently: true });
-    if (!ctx) throw new Error('Canvas image processing is unavailable.');
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(bitmap, sx, sy, sw, sh, 0, 0, INPUT_SIZE, INPUT_SIZE);
-    const pixels = ctx.getImageData(0, 0, INPUT_SIZE, INPUT_SIZE).data;
+    const canvas = typeof OffscreenCanvas === 'function'
+      ? new OffscreenCanvas(resizedW, resizedH)
+      : Object.assign(document.createElement('canvas'), { width: resizedW, height: resizedH });
+    let pixels;
+    try {
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      if (!ctx) throw new Error('Canvas image processing is unavailable.');
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(bitmap, 0, 0, resizedW, resizedH);
+      const sx = Math.floor((resizedW - INPUT_SIZE) / 2);
+      const sy = Math.floor((resizedH - INPUT_SIZE) / 2);
+      pixels = ctx.getImageData(sx, sy, INPUT_SIZE, INPUT_SIZE).data;
+    } finally {
+      canvas.width = 0;
+      canvas.height = 0;
+    }
+
     const plane = INPUT_SIZE * INPUT_SIZE, values = new Float32Array(3 * plane);
     for (let i = 0; i < plane; i++) {
       values[i] = (pixels[i * 4] / 255 - MEAN[0]) / STD[0];
