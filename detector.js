@@ -29,13 +29,13 @@
     if (window.ort) { window.ort = undefined; ortBundle = null; }
     await new Promise((resolve,reject) => {
       const s = document.createElement('script');
-      s.src = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@' + ORT_VERSION + '/dist/' + bundle;
+      s.src = new URL('vendor/ort/' + bundle, document.baseURI).href;
       s.onload = resolve;
       s.onerror = () => reject(new Error('Could not load the on-device inference runtime.'));
       document.head.append(s);
     });
     if (!window.ort) throw new Error('The inference runtime did not initialize.');
-    window.ort.env.wasm.wasmPaths = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@' + ORT_VERSION + '/dist/';
+    window.ort.env.wasm.wasmPaths = new URL('vendor/ort/', document.baseURI).href;
     window.ort.env.wasm.numThreads = 1;
     window.ort.env.wasm.proxy = false;
     ortBundle = bundle;
@@ -151,6 +151,7 @@
       status('Running visual analysis on this device…');
       const started=performance.now();
       output=await session.run({[session.inputNames[0]]:tensor});
+      if (blob !== imageBlob) return; // another image was imported while this one was being analyzed
       const elapsed=Math.round(performance.now()-started),out=output[session.outputNames[0]];
       if(!out?.data||out.data.length<1)throw new Error('The model returned an empty result.');
       const logit=Number(out.data[0]),score=1/(1+Math.exp(-logit));
@@ -161,15 +162,15 @@
       $('visualAiMeter').setAttribute('aria-valuenow',displayScore.toFixed(1));
       $('visualAiMeter').setAttribute('aria-label','Model output position on the lower-to-higher AI signal scale: '+displayScore.toFixed(1)+' out of 100');
       let summary;
-      if (Math.abs(logit) < 0.05) {
+      if (displayScore >= 35 && displayScore <= 65) {
         summary = 'Inconclusive — the model output is near the middle of its scale.';
-      } else if (displayScore < 50) {
-        summary = 'Lower AI-detector signal — this is not proof that the image is human-created.';
+      } else if (displayScore < 35) {
+        summary = 'Lower AI-detector signal — AI images, including some made with Gemini, can score this low.';
       } else {
         summary = 'Higher AI-detector signal — this is not proof that the image is AI-generated.';
       }
       $('visualAiSummary').textContent=summary;
-      $('visualAiExplanation').textContent='The marker shows the model’s output on a lower-to-higher AI signal scale. The output is not a validated probability, and this experimental detector has not been independently validated by QuickMark. Treat the result as one limited clue, not an authenticity verdict.';
+      $('visualAiExplanation').textContent='The marker shows the model’s output on a lower-to-higher AI signal scale. The output is not a validated probability, it examines only the center of the picture, and its accuracy has not been independently checked. Treat the result as one limited clue, not an authenticity verdict.';
       const rows=[['Image analyzed',name],['Model output (0–100 scale)',displayScore.toFixed(2)],['Raw model logit',logit.toFixed(6)],['Execution engine',window.qmDetectorEngine],['Model','TensorFold Detectra v1 · ONNX'],['Model file','43,684,258 bytes · SHA-256 verified'],['Inference time',elapsed+' ms (excludes download and startup)'],['Output tensor',session.outputNames[0]+' · first value read']];
       $('visualAiDetails').replaceChildren(...rows.flatMap(([k,v])=>{const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=k;dd.textContent=v;return [dt,dd];}));
       $('visualAiResult').hidden=false;
@@ -182,11 +183,11 @@
       busy=false;controls();
     }
   }
-  function setImage(blob,name) {
+  function setImage(blob,name,note) {
     imageBlob=blob||null;imageName=name||blob?.name||'Imported image';
     $('visualAiResult').hidden=true;
     $('visualAiScore').textContent='';$('visualAiSummary').textContent='';$('visualAiExplanation').textContent='';$('visualAiDetails').replaceChildren();
-    status(blob?'Image ready for optional Visual AI Detection.':'Import an image to enable Visual AI Detection.');
+    status(blob?'Image ready for optional Visual AI Detection.':note||'Import an image to enable Visual AI Detection.');
     controls();
   }
   $('visualAiDownload').addEventListener('click',downloadModel);

@@ -1,6 +1,6 @@
 # QuickMark local AI detector evaluation
 
-Status: **candidate selected for a proof of concept; not approved for production**
+Status: **enabled in QuickMark for personal use; accuracy not independently validated**
 
 This document records the first browser-runnable model candidate and the checks QuickMark must pass before offering an AI-content assessment to users. It does not change the current AI Check UI or enable model downloads.
 

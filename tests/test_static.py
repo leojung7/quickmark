@@ -21,8 +21,7 @@ assert 'Paste &amp; AI Check' in html
 assert 'id="cluesSummary"' in html and 'id="cluesDetails"' in html
 assert 'Visual AI Detection' in html and 'Optional analysis of image pixels' in html
 clues=(root/'clues.js').read_text(encoding='utf-8')
-assert 'METADATA_SCAN_LIMIT = 8 * 1024 * 1024' in clues
-assert 'blob.slice(0, METADATA_SCAN_LIMIT).arrayBuffer()' in clues
+assert 'at < blob.size' in clues, 'credential scan must cover the whole file'
 assert 'await blob.arrayBuffer()' not in clues, 'C2PA inspection must not copy the entire source blob into memory'
 assert 'remoteManifestFetch: false' in clues and 'ocspFetch: false' in clues
 assert 'validation_state' in clues and "state !== 'Trusted'" in clues
@@ -56,5 +55,7 @@ assert 'Inconclusive — the model output is near the middle' in detector
 assert 'Lower AI-detector signal' in detector and 'Higher AI-detector signal' in detector
 assert 'id="visualAiTitle"' in html and 'aria-labelledby="visualAiTitle"' in html
 assert 'visual-ai-check-heading' in html and 'visual-ai-check-actions' in html
-assert 'detector.js' in html and 'https://cdn.jsdelivr.net' in html
+assert 'detector.js' in html and 'cdn.jsdelivr.net' not in html and 'cdn.jsdelivr.net' not in detector
+for f in ('ort.wasm.min.js','ort.webgpu.min.js','ort-wasm-simd-threaded.wasm','ort-wasm-simd-threaded.jsep.wasm'):
+ assert (root/'vendor/ort'/f).stat().st_size>0, f
 print('PASS: production Visual AI Detection uses pinned checksum-verified model, explicit opt-in, local-only inference, and separates provenance from detector estimates')

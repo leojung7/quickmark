@@ -11,22 +11,22 @@
     return { c2pa, anchors: pems.join('\n') };
   })().catch((e) => { sdk = null; throw e; }));
 
-  const ICON = { generated: 'AI', edited: '●', recorded: '●', possible: '⚠', none: '', invalid: '✕', unknown: '○', error: '!', unavailable: '', idle: '', busy: '' };
+  const ICON = { generated: 'AI', edited: '●', recorded: '●', possible: '⚠', none: '', invalid: '!', unknown: '○', error: '!', unavailable: '', idle: '', busy: '' };
   const NOTE = 'Copied images and screenshots often lose this information. This does not show the image is real or human-made.';
-  const NONE = 'No verifiable AI information found.';
+  const NONE = 'We can’t tell whether AI was used';
   function summaryFor(kind) {
     const summaries = {
-      busy: 'Content & Credentials check is examining this file on your device. This does not inspect the image visually.',
-      invalid: 'This file contains Content Credentials, but their digital validation failed. Any AI or editing details below are unverified claims. This does not prove the image is AI-generated.',
-      unknown: 'The credential signature is valid, but its signer is not on QuickMark’s trusted list. The claims are therefore not verified as trusted provenance.',
-      generated: 'A trusted credential declares that AI generation was involved. This verifies the credential’s declaration, not whether the image depicts a real event.',
-      edited: 'A trusted credential declares AI-assisted editing. This describes the recorded editing history, not whether the image itself is truthful.',
-      recorded: 'A trusted credential records editing but does not declare AI use. That does not prove AI was never used.',
-      possible: 'Some metadata suggests possible AI involvement, but metadata can be changed. Treat this as a clue, not proof.',
-      none: 'No verifiable AI provenance information was found. Credentials can be removed when images are copied or shared, so this does not mean the image is human-made.',
-      error: 'Content & Credentials check could not complete verification. This result does not tell us whether the image was AI-generated or altered.',
-      unavailable: 'The original image file is not available for a credential check. Reimport the original file to continue.',
-      idle: 'Choose an image to inspect its Content Credentials and metadata.'
+      busy: 'Checking the image’s history on your device.',
+      invalid: 'The image has a record of how it was made, but that record failed our check. This does not tell us whether it is AI-made or real.',
+      unknown: 'The image has a record of how it was made, but we don’t know who signed it, so don’t rely on it.',
+      generated: 'A trusted record in this image says AI was used to create it.',
+      edited: 'A trusted record in this image says AI was used to change it.',
+      recorded: 'A trusted record shows changes, with no AI listed. AI could still have been used.',
+      possible: 'Details in the file mention AI. Anyone can change these details, so this is only a hint.',
+      none: 'We found no information about AI. This does not mean a person made it: copying or screenshots can remove that information.',
+      error: 'Check your connection and tap Check again. This says nothing about your image.',
+      unavailable: 'Add the original file again so we can check it.',
+      idle: 'Choose an image to check.'
     };
     return summaries[kind] || 'Content & Credentials check reports provenance information found in the file. It does not analyze the image visually.';
   }
@@ -40,7 +40,7 @@
     $('cluesAgain').hidden = kind === 'busy' || kind === 'idle' || kind === 'unavailable';
     $('cluesReimport').hidden = kind !== 'unavailable';
     $('cluesWhy').textContent = why;
-    $('cluesWhy').hidden = !why;
+    $('cluesWhy').hidden = true; // the summary above says it in plain words
     $('cluesDetails').hidden = kind === 'busy' || kind === 'idle' || kind === 'unavailable' || !Object.keys(rows).length;
     $('cluesDetails').open = false;
     $('cluesRows').replaceChildren(...Object.entries(rows).flatMap(([k, v]) => {
@@ -101,7 +101,7 @@
       info.software ? info.software + ' (unverified)' : soft ? 'Editing history recorded (unverified)' : NO_RECORD);
     if (camera) rows['Camera'] = camera + ' (unverified, not proof of a real photo)';
     if (findings.length) rows['Found in file'] = findings.join('; ');
-    if (gen) show('possible', 'Possible AI involvement (unverified)', rows, 'Metadata can be added or changed by anyone, so this is only a hint.');
+    if (gen) show('possible', 'AI may have been used (not confirmed)', rows, 'Metadata can be added or changed by anyone, so this is only a hint.');
     else show('none', NONE, rows, NOTE);
   }
 
@@ -111,14 +111,16 @@
     let timer;
     try {
       show('busy', 'Reading image metadata…');
-      // Bound memory use: do not allocate a second full-size copy of a large image.
-      // Image metadata and C2PA container markers are expected near the file header.
-      const prefix = await blob.slice(0, METADATA_SCAN_LIMIT).arrayBuffer();
-      const text = new TextDecoder('latin1').decode(prefix);
+      // Scan the whole file in pieces: WebP and large files can carry credentials near the end.
+      let marked = false;
+      for (let at = 0; at < blob.size && !marked; at += METADATA_SCAN_LIMIT - 8) {
+        marked = /c2pa/i.test(new TextDecoder('latin1').decode(await blob.slice(at, at + METADATA_SCAN_LIMIT).arrayBuffer()));
+        if (mine !== token) return false;
+      }
       info = await exif(blob);
       if (mine !== token) return false;
-      if (!/c2pa/i.test(text)) {
-        unverified(findings, 'No C2PA marker in the first 8 MB', info);
+      if (!marked) {
+        unverified(findings, 'None found in this file', info);
         return true;
       }
       show('busy', 'Checking Content Credentials…');
@@ -138,21 +140,21 @@
       if (state !== 'Trusted') {
         const bad = state !== 'Valid';
         const claim = (v) => v + ' (claimed, not verified)';
-        show(bad ? 'invalid' : 'unknown', bad ? 'Credential invalid or altered.' : 'Content Credentials found, but the signer is not trusted.',
+        show(bad ? 'invalid' : 'unknown', bad ? 'We can’t trust this image’s history' : 'We can’t confirm who recorded this image’s history',
           table(bad ? 'Failed validation' : 'Signature valid, signer not on the trust list', claim(gen), claim(edit), r.software + ' (claimed)'),
           bad ? 'The credential did not pass validation, so its statements cannot be relied on.' : 'The signature matches the file, but who signed it is not recognized.');
         return true;
       }
       const rows = table('Valid and trusted', gen, edit, r.software);
       const why = 'This is what a trusted signer declared. It does not independently prove every claim about the image.';
-      if (r.generated) show('generated', 'Verified credential declares AI generation', rows, why);
-      else if (r.aiEdited) show('edited', 'Verified credential declares AI-assisted editing', rows, why);
-      else if (r.edited) show('recorded', 'Verified credential records editing without disclosed AI use', rows, why);
+      if (r.generated) show('generated', 'This image was made with AI, according to its record', rows, why);
+      else if (r.aiEdited) show('edited', 'This image was edited with AI, according to its record', rows, why);
+      else if (r.edited) show('recorded', 'This image was edited. No AI use is listed', rows, why);
       else show('none', NONE, rows, why + ' ' + NOTE);
     } catch (e) {
       console.warn('AI Check', e);
       if (mine !== token) return false;
-      show('error', 'Check unsuccessful. Verification could not be completed.', table('Not verified', 'Not checked', 'Not checked', 'Not checked'),
+      show('error', 'The check didn’t work', table('Not verified', 'Not checked', 'Not checked', 'Not checked'),
         'This says nothing about whether the image was altered. Check your connection, then tap Check again.');
     } finally { clearTimeout(timer); }
     return true;
@@ -160,6 +162,6 @@
   window.QMClues = {
     inspect,
     reset: () => { ++token; show('idle', 'No image to check.'); },
-    unavailable: () => { ++token; show('unavailable', 'Original image unavailable. Reimport the original file to check its credentials.'); }
+    unavailable: () => { ++token; show('unavailable', 'Please add the original image again'); }
   };
 })();

@@ -504,7 +504,7 @@
       }
       imgCanvas = decoded.canvas;
       imgBlob = rec.blob; originalImportBlob = rec.blob; originalImportAvailable = false;
-      window.QMDetector?.setImage(rec.blob, 'Restored image');
+      window.QMDetector?.setImage(null, '', 'Restored work has no original file. Import the image again to analyze it.');
       window.QMClues.unavailable();
     imageSourceInfo = rec.sourceInfo && typeof rec.sourceInfo === 'object' ? {sourceType:String(rec.sourceInfo.sourceType||'restored'),videoFrameTime:Number.isFinite(rec.sourceInfo.videoFrameTime)?rec.sourceInfo.videoFrameTime:null} : {sourceType:'restored',videoFrameTime:null};
       session = {

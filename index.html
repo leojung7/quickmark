@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#161d26" media="(prefers-color-scheme: dark)">
 <title>QuickMark — Fast Image Annotation</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdn.jsdelivr.net 'wasm-unsafe-eval'; worker-src 'self' blob: https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; img-src data: blob:; media-src blob:; connect-src 'self' https:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src data: blob:; media-src blob:; connect-src 'self' https:; base-uri 'none'; form-action 'none'">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -110,7 +110,7 @@
       </form>
 
       <div class="empty-footer">
-        <p class="privacy-note">Your images and videos are not uploaded. Editing and AI Check happen on this device. Opening an image link downloads it from that website. No account required. Supports PNG, JPEG, WebP, and HEIC where your browser allows.</p>
+        <p class="privacy-note">Your images and videos are not uploaded. Editing and AI Check happen on this device. Opening an image link downloads it from that website. Visual AI Detection downloads its model from Hugging Face only when you ask. No account required. Supports PNG, JPEG, WebP, and HEIC where your browser allows.</p>
         <button type="button" id="btnEmptyTheme" class="link-btn">Switch theme</button>
       </div>
     </div>
@@ -489,7 +489,7 @@
 <button type="button" id="cluesAgain" class="btn" hidden>Check again</button>
 <button type="button" id="cluesReimport" class="btn" hidden>Import original file</button>
 <section class="visual-ai-check" aria-labelledby="visualAiTitle">
-<div class="visual-ai-check-heading"><div><h3 id="visualAiTitle">Visual AI Detection</h3><p>Optional analysis of image pixels using an on-device AI model.</p></div><span class="experimental-label">Experimental</span></div>
+<div class="visual-ai-check-heading"><div><h3 id="visualAiTitle">Visual AI Detection</h3><p>Optional analysis of image pixels using an on-device AI model.</p><p><strong>⚠ Can be wrong. A low score does not mean the image is real.</strong></p></div></div>
 <p class="visual-ai-check-explainer">This model looks for patterns associated with AI-generated images. Its output is a signal, not proof of how an image was created.</p>
 <div class="visual-ai-check-actions"><button type="button" id="visualAiDownload" class="btn">Download model (43.7 MB)</button><button type="button" id="visualAiAnalyze" class="btn go" disabled>Analyze image</button><button type="button" id="visualAiCancel" class="btn" hidden>Cancel</button></div>
 <progress id="visualAiProgress" max="100" value="0" hidden></progress>
