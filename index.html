@@ -473,6 +473,14 @@
 
 <div id="cluesSheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="cluesTitle" hidden><div class="sheet-inner">
 <div class="sheet-head"><h2 id="cluesTitle">AI Check Results</h2><button id="cluesClose" type="button">Close</button></div>
+<div class="ai-check-new-image" aria-label="Check another image">
+<div class="ai-check-new-image-actions">
+<label class="btn" for="cluesNewFile">Upload new image</label>
+<button type="button" id="cluesPasteNew" class="btn">Paste new image</button>
+<input id="cluesNewFile" type="file" accept=".png,.jpg,.jpeg,.webp,.heic,.heif,image/png,image/jpeg,image/webp,image/heic,image/heif" class="sr-only">
+</div>
+<p id="cluesNewStatus" class="ai-check-new-status" role="status" aria-live="polite">Check another image without closing this panel.</p>
+</div>
 <h3 class="check-section-title">Content &amp; Credentials</h3>
 <p class="check-result-head"><b id="cluesMark" aria-hidden="true">?</b> <strong id="cluesStatus" role="status" aria-live="polite">No image to check.</strong></p>
 <p id="cluesSummary" class="check-summary">Choose an image to inspect its Content Credentials and metadata.</p>
