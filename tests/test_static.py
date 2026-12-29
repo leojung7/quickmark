@@ -17,9 +17,9 @@ assert not missing,missing
 assert 'media-src blob:' in html
 assert 'syncAiHighlight' not in js
 assert 'AI Check Results' in html and 'id="btnPasteCheck"' in html
-assert 'Paste &amp; Quick Check' in html
+assert 'Paste &amp; AI Check' in html
 assert 'id="cluesSummary"' in html and 'id="cluesDetails"' in html
-assert 'Visual AI Detection' in html and 'Optional visual AI analysis' in html
+assert 'Visual AI Detection' in html and 'Optional analysis of image pixels' in html
 clues=(root/'clues.js').read_text(encoding='utf-8')
 assert 'METADATA_SCAN_LIMIT = 8 * 1024 * 1024' in clues
 assert 'blob.slice(0, METADATA_SCAN_LIMIT).arrayBuffer()' in clues
