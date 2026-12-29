@@ -1223,3 +1223,11 @@ input:not([type="range"]), textarea, select, [contenteditable] { font-size: 16px
 .ai-check-new-image-actions{display:flex;flex-wrap:wrap;gap:8px}
 .ai-check-new-image-actions .btn{min-height:40px;display:inline-flex;align-items:center;justify-content:center}
 .ai-check-new-status{margin:7px 0 0;color:var(--ink-muted);font-size:12px;line-height:1.4}
+
+/* Keep the detector's key limitation visible beside every result. */
+.visual-ai-caution{margin:10px 0;padding:11px 12px;border:1px solid #d69b2c;border-left-width:4px;border-radius:10px;background:#fff7e6;color:#704600}
+.visual-ai-caution strong{display:block;font-size:13px;font-weight:750;line-height:1.4}
+.visual-ai-caution p{margin:4px 0 0;font-size:13px;font-weight:650;line-height:1.45;color:inherit}
+@media(prefers-color-scheme:dark){
+  .visual-ai-caution{background:#382b12;border-color:#d6a23b;color:#ffe2a3}
+}
