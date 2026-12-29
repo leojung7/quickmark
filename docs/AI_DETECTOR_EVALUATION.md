@@ -25,7 +25,7 @@ These are publisher-reported results measured through the publisher's own browse
 
 ## Prototype implementation caveat
 
-The current browser prototype is a plumbing experiment, not yet a validated reproduction of the model publisher's preprocessing pipeline. It uses a browser Canvas center-crop/resample path; the model card specifies a shortest-edge resize to 440 px with bilinear interpolation followed by a 384 px center crop. Canvas resampling behavior is browser-dependent and is not guaranteed to match that reference exactly. Before collecting accuracy results or comparing scores across browsers, implement or validate preprocessing against the reference pipeline with fixed test images and tensor/output comparisons.
+The browser prototype now follows the reference operation order: resize the shortest edge to 440 px, then take a centered 384 px crop, then normalize to ImageNet mean/std. It uses the browser's Canvas 2D resampling implementation rather than the original extension's OffscreenCanvas/PIL training path, so pixel interpolation and color handling may still differ by browser. Before collecting accuracy results or comparing scores across browsers, validate preprocessing with fixed test images and tensor/output comparisons against the reference implementation.
 
 ## Why this is only a candidate
 
