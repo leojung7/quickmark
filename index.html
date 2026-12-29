@@ -93,8 +93,8 @@
         </div>
         <label class="btn big-btn" for="emptyVideo">Video<input id="emptyVideo" type="file" accept="video/*" class="sr-only"></label>
       </div>
-      <button type="button" id="btnPasteCheck" class="btn big-btn">Paste &amp; Quick Check</button>
-      <p class="check-note">Quick Check looks for Content Credentials and metadata. It does not analyze the image itself.</p>
+      <button type="button" id="btnPasteCheck" class="btn big-btn">Paste &amp; AI Check</button>
+      <p class="check-note">AI Check examines Content Credentials and metadata, with optional visual AI detection.</p>
 
       <form id="urlForm" class="url-block" novalidate>
         <div class="url-field-row">
@@ -231,7 +231,7 @@
   </button>
   <button type="button" id="btnClues" class="tool-btn" aria-haspopup="dialog">
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-5-5"/></svg>
-    <span>Quick Check<b id="cluesBadge" hidden></b></span>
+    <span>AI Check<b id="cluesBadge" hidden></b></span>
   </button>
   <button type="button" data-t="circle" class="tool-btn" aria-pressed="false">
     <svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="12" rx="9" ry="7"/></svg>
@@ -472,21 +472,22 @@
 </div>
 
 <div id="cluesSheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="cluesTitle" hidden><div class="sheet-inner">
-<div class="sheet-head"><h2 id="cluesTitle">Quick Check Results</h2><button id="cluesClose" type="button">Close</button></div>
+<div class="sheet-head"><h2 id="cluesTitle">AI Check Results</h2><button id="cluesClose" type="button">Close</button></div>
+<h3 class="check-section-title">Content &amp; Credentials</h3>
 <p class="check-result-head"><b id="cluesMark" aria-hidden="true">?</b> <strong id="cluesStatus" role="status" aria-live="polite">No image to check.</strong></p>
 <p id="cluesSummary" class="check-summary">Choose an image to inspect its Content Credentials and metadata.</p>
 <p id="cluesWhy"></p>
 <details id="cluesDetails" class="check-details"><summary>View credential and metadata details</summary><dl id="cluesRows"></dl></details>
 <button type="button" id="cluesAgain" class="btn" hidden>Check again</button>
 <button type="button" id="cluesReimport" class="btn" hidden>Import original file</button>
-<section class="deep-check" aria-labelledby="deepCheckTitle">
-<div class="deep-check-heading"><div><h3 id="deepCheckTitle">Deep Check</h3><p>Optional visual AI analysis of the image itself.</p></div><span class="experimental-label">Experimental</span></div>
+<section class="visual-ai-check" aria-labelledby="visualAiTitle">
+<div class="deep-check-heading"><div><h3 id="deepCheckTitle">Visual AI Detection</h3><p>Optional analysis of image pixels using an on-device AI model.</p></div><span class="experimental-label">Experimental</span></div>
 <p class="deep-check-explainer">This uses an AI detector model on your device. It is separate from Content Credentials and metadata. Its output is an estimate, not proof that an image is AI-generated or authentic.</p>
-<div class="deep-check-actions"><button type="button" id="deepDownload" class="btn">Download model (43.7 MB)</button><button type="button" id="deepAnalyze" class="btn go" disabled>Analyze image</button><button type="button" id="deepCancel" class="btn" hidden>Cancel</button></div>
-<progress id="deepProgress" max="100" value="0" hidden></progress>
-<p id="deepModelState" class="deep-check-state">Model not downloaded. Your image will not be uploaded.</p>
-<p id="deepStatus" class="deep-check-status" role="status" aria-live="polite">Deep Check has not been run.</p>
-<div id="deepResult" class="deep-check-result" hidden><strong id="deepScore"></strong><p id="deepExplanation"></p><details><summary>Technical details</summary><dl id="deepDetails"></dl></details></div>
+<div class="deep-check-actions"><button type="button" id="visualAiDownload" class="btn">Download model (43.7 MB)</button><button type="button" id="visualAiAnalyze" class="btn go" disabled>Analyze image</button><button type="button" id="visualAiCancel" class="btn" hidden>Cancel</button></div>
+<progress id="visualAiProgress" max="100" value="0" hidden></progress>
+<p id="visualAiModelState" class="deep-check-state">Model not downloaded. Your image will not be uploaded.</p>
+<p id="visualAiStatus" class="deep-check-status" role="status" aria-live="polite">Visual AI Detection has not been run.</p>
+<div id="visualAiResult" class="deep-check-result" hidden><strong id="visualAiScore"></strong><p id="visualAiExplanation"></p><details><summary>Technical details</summary><dl id="visualAiDetails"></dl></details></div>
 </section>
 <p class="sheet-desc">Quick Check reads Content Credentials and metadata. Deep Check separately analyzes the image pixels. Neither result proves whether an image depicts a real event.</p>
 </div></div>
