@@ -16,10 +16,10 @@ missing=set(re.findall(r"\$\('([^']+)'\)",js))-set(p.ids)
 assert not missing,missing
 assert 'media-src blob:' in html
 assert 'syncAiHighlight' not in js
-assert 'Quick Check Results' in html and 'id="btnPasteCheck"' in html
+assert 'AI Check Results' in html and 'id="btnPasteCheck"' in html
 assert 'Paste &amp; Quick Check' in html
 assert 'id="cluesSummary"' in html and 'id="cluesDetails"' in html
-assert 'Deep Check' in html and 'Optional visual AI analysis' in html
+assert 'Visual AI Detection' in html and 'Optional visual AI analysis' in html
 clues=(root/'clues.js').read_text(encoding='utf-8')
 assert 'METADATA_SCAN_LIMIT = 8 * 1024 * 1024' in clues
 assert 'blob.slice(0, METADATA_SCAN_LIMIT).arrayBuffer()' in clues
@@ -45,6 +45,7 @@ assert 'window.QMDetector' in detector and 'function setImage' in detector
 assert 'not a probability' in detector and 'image not uploaded' in detector
 assert "window.QMDetector?.setImage(blob" in js
 assert "window.QMDetector?.setImage(null)" in js
-assert 'id="deepDownload"' in html and 'id="deepAnalyze"' in html
+assert 'id="visualAiDownload"' in html and 'id="visualAiAnalyze"' in html
+assert 'visualAiMeter' in html and 'LOWER AI SIGNAL' in html and 'HIGHER AI SIGNAL' in html
 assert 'detector.js' in html and 'https://cdn.jsdelivr.net' in html
-print('PASS: production Deep Check uses pinned checksum-verified model, explicit opt-in, local-only inference, and separates provenance from detector estimates')
+print('PASS: production Visual AI Detection uses pinned checksum-verified model, explicit opt-in, local-only inference, and separates provenance from detector estimates')
