@@ -379,6 +379,9 @@ button svg, .btn svg {
   gap: 10px;
 }
 
+/* Keep the separate AI Check action spaced like the import buttons. */
+.import-actions + #btnPasteCheck { margin-top: 10px; }
+
 .big-btn {
   width: 100%;
   min-height: 52px;
