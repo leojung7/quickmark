@@ -15,9 +15,16 @@
   function status(message) { $('status').textContent = message; }
   function setBusy(value) {
     busy = value;
-    $('analyze').disabled = value || !selectedFile;
+    $('downloadModel').disabled = value || !!session;
+    $('analyze').disabled = value || !selectedFile || !session;
     $('imageFile').disabled = value;
     $('cancel').hidden = !value || !aborter;
+  }
+  function updateModelState(message) {
+    $('modelState').textContent = message;
+    $('downloadModel').textContent = session ? 'Model ready' : 'Download model';
+    $('downloadModel').disabled = busy || !!session;
+    $('analyze').disabled = busy || !selectedFile || !session;
   }
   function hex(buffer) {
     return [...new Uint8Array(buffer)].map((v) => v.toString(16).padStart(2, '0')).join('');
@@ -179,31 +186,49 @@
     }
     return new ort.Tensor('float32', values, [1, 3, INPUT_SIZE, INPUT_SIZE]);
   }
-  async function run() {
-    if (!selectedFile || busy) return;
-    if (selectedFile.size > MAX_IMAGE_BYTES) { status('Choose an image smaller than 40 MB.'); return; }
+  async function loadModel() {
+    if (session || busy) return;
     setBusy(true);
     $('progress').hidden = false;
     $('progress').value = 0;
+    try {
+      const bytes = await readModel((p, message) => {
+        $('progress').value = p;
+        status(message);
+      });
+      const ready = await createSession(bytes);
+      session = ready.session;
+      modelBytes = null; // The runtime now owns the initialized model; release the download buffer.
+      window.qmDetectorEngine = ready.engine;
+      window.qmOrt = ready.ort;
+      updateModelState('Model loaded and ready. You can now analyze multiple images.');
+      status('Model ready. Choose an image, then press Analyze selected image.');
+    } catch (e) {
+      console.error(e);
+      status(e.name === 'AbortError' ? 'Model download cancelled.' : (e.message || 'Model setup failed.'));
+      updateModelState('Model is not loaded. You can retry the download.');
+    } finally {
+      aborter = null;
+      $('progress').hidden = true;
+      setBusy(false);
+    }
+  }
+  async function run() {
+    if (!selectedFile || !session || busy) return;
+    if (selectedFile.size > MAX_IMAGE_BYTES) {
+      status('Choose an image smaller than 40 MB.');
+      return;
+    }
+    const analyzedFile = selectedFile;
+    setBusy(true);
+    $('progress').hidden = true;
     $('resultPanel').hidden = true;
     try {
       status('Preparing the selected image locally…');
-      let bitmap, tensor, output, score, elapsed;
+      let bitmap, tensor, output, score, logit, elapsed;
       try {
-        bitmap = await decodeImage(selectedFile);
-        resizeDimensions(bitmap); // Validate memory limits before downloading the model.
-        if (!session) {
-          if (typeof bitmap.close === 'function') bitmap.close();
-          bitmap = null;
-          const bytes = await readModel((p, message) => { $('progress').value = p; status(message); });
-          const ready = await createSession(bytes);
-          session = ready.session;
-          modelBytes = null; // The runtime now owns the initialized model; release the download buffer.
-          window.qmDetectorEngine = ready.engine;
-          window.qmOrt = ready.ort;
-          bitmap = await decodeImage(selectedFile);
-        }
-
+        bitmap = await decodeImage(analyzedFile);
+        resizeDimensions(bitmap);
         tensor = preprocess(bitmap, window.qmOrt);
         if (typeof bitmap.close === 'function') bitmap.close();
         bitmap = null;
@@ -211,9 +236,15 @@
         const started = performance.now();
         output = await session.run({ [session.inputNames[0]]: tensor });
         elapsed = Math.round(performance.now() - started);
-        const logit = Number(output[session.outputNames[0]].data[0]);
+        const outputTensor = output[session.outputNames[0]];
+        if (!outputTensor || !outputTensor.data || outputTensor.data.length < 1) {
+          throw new Error('The model returned an empty output tensor.');
+        }
+        logit = Number(outputTensor.data[0]);
         score = 1 / (1 + Math.exp(-logit));
-        if (!Number.isFinite(score)) throw new Error('The model returned an invalid result.');
+        if (!Number.isFinite(logit) || !Number.isFinite(score)) {
+          throw new Error('The model returned an invalid result.');
+        }
       } finally {
         try { tensor?.dispose?.(); } catch {}
         if (output) {
@@ -223,26 +254,29 @@
         }
         if (bitmap && typeof bitmap.close === 'function') bitmap.close();
       }
-      $('resultScore').textContent = 'Raw model score: ' + (score * 100).toFixed(1) + ' / 100';
+      $('resultScore').textContent = 'Detector output: ' + (score * 100).toFixed(1) + ' / 100';
+      $('resultExplanation').textContent = Math.abs(logit) < 0.05
+        ? 'The model returned a value very close to its midpoint for this image. Since you are seeing similar scores across different images, this may indicate that the model or browser preprocessing is not behaving as expected. Do not interpret this as a meaningful authenticity result.'
+        : 'This is the model output transformed for display. It is not a calibrated probability or a reliable authenticity verdict.';
       const rows = [
+        ['Image analyzed', analyzedFile.name],
+        ['Raw model logit', logit.toFixed(6)],
         ['Execution engine', window.qmDetectorEngine],
         ['Model', 'Detectra v3 · ViT-S/16 · 384 px · fp16 ONNX'],
         ['Model file', '43,684,258 bytes · SHA-256 verified'],
         ['Inference time', elapsed + ' ms (excludes download and startup)'],
-        ['Interpretation', 'Uncalibrated raw model score; not a verified probability']
+        ['Output tensor', session.outputNames[0] + ' · first value used']
       ];
       $('details').replaceChildren(...rows.flatMap(([k,v]) => {
         const dt = document.createElement('dt'), dd = document.createElement('dd');
         dt.textContent = k; dd.textContent = v; return [dt,dd];
       }));
       $('resultPanel').hidden = false;
-      status('Analysis finished on this device. The image was not uploaded.');
+      status('Analysis complete for "' + analyzedFile.name + '". Processed on this device; image not uploaded.');
     } catch (e) {
       console.error(e);
-      status(e.name === 'AbortError' ? 'Model download cancelled.' : (e.message || 'Analysis failed.'));
+      status(e.name === 'AbortError' ? 'Analysis cancelled.' : (e.message || 'Analysis failed.'));
     } finally {
-      aborter = null;
-      $('progress').hidden = true;
       setBusy(false);
     }
   }
@@ -254,15 +288,23 @@
     $('preview').hidden = true;
     $('fileInfo').textContent = 'No image selected.';
     $('resultPanel').hidden = true;
-    if (!file) { $('analyze').disabled = true; return; }
+    $('resultScore').textContent = '';
+    $('resultExplanation').textContent = '';
+    if (!file) {
+      status(session ? 'No image selected. Choose an image to analyze.' : 'Choose an image, then download the model.');
+      $('analyze').disabled = true;
+      return;
+    }
     if (!/^image\/(jpeg|png|webp|avif|heic|heif)$/i.test(file.type) || file.size === 0) {
       status('Choose a supported JPEG, PNG, WebP, AVIF or HEIC image.');
       $('analyze').disabled = true;
+      status('That file is not a supported image. Choose a JPEG, PNG, WebP, AVIF or HEIC image.');
       return;
     }
     if (file.size > MAX_IMAGE_BYTES) {
       status('This image is larger than the 40 MB prototype limit.');
       $('analyze').disabled = true;
+      status('This image is larger than the 40 MB prototype limit.');
       return;
     }
     selectedFile = file;
@@ -270,10 +312,13 @@
     $('preview').src = previewUrl;
     $('preview').hidden = false;
     $('fileInfo').textContent = file.name + ' · ' + (file.size / 1048576).toFixed(2) + ' MiB';
-    $('analyze').disabled = false;
-    status('Ready. Press Download model & analyze when you want to start.');
+    $('analyze').disabled = !session;
+    status(session ? 'New image selected. Press Analyze selected image.' : 'Image selected. Download the model once to enable analysis.');
+    $('imageFile').value = ''; // Allow selecting the same file again and still reset the previous result.
   });
+  $('downloadModel').addEventListener('click', loadModel);
   $('analyze').addEventListener('click', run);
+  updateModelState('Model not loaded in this page yet.');
   $('cancel').addEventListener('click', () => { if (aborter) aborter.abort(); });
   addEventListener('pagehide', () => {
     if (aborter) aborter.abort();
