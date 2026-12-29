@@ -2,6 +2,7 @@
 (() => {
   const $ = (id) => document.getElementById(id);
   let token = 0, sdk;
+  const METADATA_SCAN_LIMIT = 8 * 1024 * 1024;
   const load = () => sdk || (sdk = (async () => {
     const url = (p) => new URL('vendor/' + p, document.baseURI);
     await new Promise((ok, no) => { const s = document.createElement('script'); s.src = url('c2pa.js'); s.onload = ok; s.onerror = no; document.head.append(s); });
@@ -90,10 +91,16 @@
     let timer;
     try {
       show('busy', 'Reading image metadata…');
-      const text = new TextDecoder('latin1').decode(await blob.arrayBuffer());
+      // Bound memory use: do not allocate a second full-size copy of a large image.
+      // Image metadata and C2PA container markers are expected near the file header.
+      const prefix = await blob.slice(0, METADATA_SCAN_LIMIT).arrayBuffer();
+      const text = new TextDecoder('latin1').decode(prefix);
       info = await exif(blob);
       if (mine !== token) return false;
-      if (!/c2pa/.test(text)) { unverified(findings, 'None found in this file', info); return true; }
+      if (!/c2pa/i.test(text)) {
+        unverified(findings, 'No C2PA marker in the first 8 MB', info);
+        return true;
+      }
       show('busy', 'Checking Content Credentials…');
       // A stuck download or worker must not leave the spinner running
       const limit = new Promise((_, no) => { timer = setTimeout(() => { sdk = null; no(Error('timeout')); }, 60000); });
