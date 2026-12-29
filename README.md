@@ -21,6 +21,10 @@ Privacy: checking happens on the device; images are not uploaded. Importing by l
 
 Limits: copies, screenshots and restored sessions usually lose or lack the original data. Revocation and remote manifests are not checked. Verification needs HTTPS. Browser support on iOS and Android needs physical-device testing. Verifier: @contentauth/c2pa-web 0.17.3 in vendor/; refresh the trust lists periodically.
 
+## Experimental local AI detector prototype
+
+An isolated proof-of-concept page is available at `prototype/index.html`. It downloads the pinned Detectra v3 model only after the user chooses an image and starts analysis, verifies the published SHA-256, then runs inference in the browser. It does not upload the selected image. The model download is approximately 43.7 MB and may be cached by the browser. This page is experimental and is not linked from the production editor; its raw score is not a calibrated probability and must not be treated as an authenticity verdict.
+
 ## Future local AI detector evaluation
 
 A browser-based visual AI detector is being evaluated separately from Content Credentials. No visual classifier or model download is currently included. The candidate, license, reported results, privacy requirements and release gates are documented in [AI detector evaluation](docs/AI_DETECTOR_EVALUATION.md). These are evaluation plans, not a claim that QuickMark can currently classify image pixels.
