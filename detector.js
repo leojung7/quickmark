@@ -11,13 +11,13 @@
   const MAX_IMAGE_BYTES = 40 * 1024 * 1024, MAX_PIXELS = 16000000, MAX_RESIZED_PIXELS = 16000000;
   let modelBytes = null, session = null, ortBundle = null, ort = null;
   let aborter = null, busy = false, imageBlob = null, imageName = 'Imported image';
-  const status = (s) => { $('deepStatus').textContent = s; };
-  const modelState = (s) => { $('deepModelState').textContent = s; };
+  const status = (s) => { $('visualAiStatus').textContent = s; };
+  const modelState = (s) => { $('visualAiModelState').textContent = s; };
   function controls() {
-    $('deepDownload').disabled = busy || !!session;
-    $('deepDownload').textContent = session ? 'Model ready' : 'Download model (43.7 MB)';
-    $('deepAnalyze').disabled = busy || !session || !imageBlob;
-    $('deepCancel').hidden = !aborter;
+    $('visualAiDownload').disabled = busy || !!session;
+    $('visualAiDownload').textContent = session ? 'Model ready' : 'Download model (43.7 MB)';
+    $('visualAiAnalyze').disabled = busy || !session || !imageBlob;
+    $('visualAiCancel').hidden = !aborter;
   }
   function hex(buffer) { return [...new Uint8Array(buffer)].map(v => v.toString(16).padStart(2,'0')).join(''); }
   async function sha256(buffer) {
@@ -85,7 +85,7 @@
         const runtime = await loadOrt(attempt.bundle);
         const next = await runtime.InferenceSession.create(bytes,{executionProviders:[attempt.ep],graphOptimizationLevel:'all',executionMode:'sequential'});
         return {session:next,engine:attempt.engine,runtime};
-      } catch(e) { lastError=e; console.warn('Deep Check backend unavailable:',attempt.engine,e); }
+      } catch(e) { lastError=e; console.warn('Visual AI Detection backend unavailable:',attempt.engine,e); }
     }
     throw new Error('This browser could not start the model using WebGPU or WebAssembly. '+(lastError?.message||''));
   }
@@ -125,24 +125,24 @@
   }
   async function downloadModel() {
     if (session || busy) return;
-    busy=true;controls();$('deepProgress').hidden=false;$('deepProgress').value=0;
+    busy=true;controls();$('visualAiProgress').hidden=false;$('visualAiProgress').value=0;
     modelState('Preparing the model. It is downloaded only after you choose this option.');
     try {
-      const bytes=await readModel((p,msg)=>{$('deepProgress').value=p;status(msg);});
+      const bytes=await readModel((p,msg)=>{$('visualAiProgress').value=p;status(msg);});
       const ready=await createSession(bytes);
       session=ready.session;ort=ready.runtime;modelBytes=null;
       window.qmDetectorEngine=ready.engine;
       modelState('Model ready in this session. The verified model may also be reused from this browser cache.');
-      status('Model ready. Choose Analyze image to run Deep Check on the current image.');
+      status('Model ready. Choose Analyze image to run Visual AI Detection on the current image.');
     } catch(e) {
       console.error(e);status(e.name==='AbortError'?'Model download cancelled.':(e.message||'Model setup failed.'));
       modelState('Model is not ready. You can retry. The image bytes are not uploaded.');
-    } finally { aborter=null;busy=false;$('deepProgress').hidden=true;controls(); }
+    } finally { aborter=null;busy=false;$('visualAiProgress').hidden=true;controls(); }
   }
   async function analyze() {
     if (!imageBlob || !session || busy) return;
-    if (imageBlob.size>MAX_IMAGE_BYTES) { status('This image exceeds the 40 MB Deep Check limit.');return; }
-    const blob=imageBlob, name=imageName;busy=true;controls();$('deepResult').hidden=true;
+    if (imageBlob.size>MAX_IMAGE_BYTES) { status('This image exceeds the 40 MB Visual AI Detection limit.');return; }
+    const blob=imageBlob, name=imageName;busy=true;controls();$('visualAiResult').hidden=true;
     let bitmap,tensor,output;
     try {
       status('Preparing the image locally…');
@@ -155,15 +155,17 @@
       if(!out?.data||out.data.length<1)throw new Error('The model returned an empty result.');
       const logit=Number(out.data[0]),score=1/(1+Math.exp(-logit));
       if(!Number.isFinite(logit)||!Number.isFinite(score))throw new Error('The model returned an invalid result.');
-      $('deepScore').textContent='Model output: '+(score*100).toFixed(1)+' / 100';
-      $('deepExplanation').textContent=Math.abs(logit)<0.05
-        ? 'The model output is very close to its midpoint. This is inconclusive and should not be interpreted as evidence for or against AI generation.'
-        : 'This is an uncalibrated model output, not a probability. QuickMark has not independently validated this detector’s accuracy, so this number cannot establish whether the image is AI-generated.';
-      const rows=[['Image analyzed',name],['Raw model logit',logit.toFixed(6)],['Execution engine',window.qmDetectorEngine],['Model','TensorFold Detectra v1 · ONNX'],['Model file','43,684,258 bytes · SHA-256 verified'],['Inference time',elapsed+' ms (excludes download and startup)'],['Output tensor',session.outputNames[0]+' · first value read']];
-      $('deepDetails').replaceChildren(...rows.flatMap(([k,v])=>{const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=k;dd.textContent=v;return [dt,dd];}));
-      $('deepResult').hidden=false;
-      status('Deep Check complete for "'+name+'". Image processed on this device; image not uploaded.');
-    } catch(e) { console.error(e);status(e.name==='AbortError'?'Analysis cancelled.':(e.message||'Deep Check failed.')); }
+      const displayScore=score*100;
+      $('visualAiScore').textContent='Model signal';
+      $('visualAiMeter').style.setProperty('--signal-position',displayScore+'%');
+      $('visualAiMeter').setAttribute('aria-valuenow',displayScore.toFixed(1));
+      $('visualAiMeter').setAttribute('aria-label','Model output position on the lower-to-higher AI signal scale: '+displayScore.toFixed(1)+' out of 100');
+      $('visualAiExplanation').textContent='The marker shows where this image falls on the model’s AI-generation output scale. A marker toward the left is a lower AI-detector signal; toward the right is a higher signal. This is not a validated probability and cannot prove whether an image is AI-generated or human-created.';
+      const rows=[['Image analyzed',name],['Model output (0–100 scale)',displayScore.toFixed(2)],['Raw model logit',logit.toFixed(6)],['Execution engine',window.qmDetectorEngine],['Model','TensorFold Detectra v1 · ONNX'],['Model file','43,684,258 bytes · SHA-256 verified'],['Inference time',elapsed+' ms (excludes download and startup)'],['Output tensor',session.outputNames[0]+' · first value read']];
+      $('visualAiDetails').replaceChildren(...rows.flatMap(([k,v])=>{const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=k;dd.textContent=v;return [dt,dd];}));
+      $('visualAiResult').hidden=false;
+      status('Visual AI Detection complete for "'+name+'". Image processed on this device; image not uploaded.');
+    } catch(e) { console.error(e);status(e.name==='AbortError'?'Analysis cancelled.':(e.message||'Visual AI Detection failed.')); }
     finally {
       try{tensor?.dispose?.();}catch{}
       if(output)for(const value of Object.values(output)){try{value?.dispose?.();}catch{}}
@@ -173,14 +175,14 @@
   }
   function setImage(blob,name) {
     imageBlob=blob||null;imageName=name||blob?.name||'Imported image';
-    $('deepResult').hidden=true;
-    $('deepScore').textContent='';$('deepExplanation').textContent='';$('deepDetails').replaceChildren();
-    status(blob?'Image ready for optional Deep Check.':'Import an image to enable Deep Check.');
+    $('visualAiResult').hidden=true;
+    $('visualAiScore').textContent='';$('visualAiExplanation').textContent='';$('visualAiDetails').replaceChildren();
+    status(blob?'Image ready for optional Visual AI Detection.':'Import an image to enable Visual AI Detection.');
     controls();
   }
-  $('deepDownload').addEventListener('click',downloadModel);
-  $('deepAnalyze').addEventListener('click',analyze);
-  $('deepCancel').addEventListener('click',()=>{if(aborter)aborter.abort();});
+  $('visualAiDownload').addEventListener('click',downloadModel);
+  $('visualAiAnalyze').addEventListener('click',analyze);
+  $('visualAiCancel').addEventListener('click',()=>{if(aborter)aborter.abort();});
   window.QMDetector={setImage,downloadModel,analyze,isReady:()=>!!session};
   modelState('Model not downloaded. Your image will not be uploaded.');
   controls();
