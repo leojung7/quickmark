@@ -51,7 +51,10 @@ assert "MAX_PIXELS = 16000000" in prototype_js and "MAX_RESIZED_PIXELS = 1600000
 assert "Math.floor((resizedW - INPUT_SIZE) / 2)" in prototype_js
 assert "getImageData(sx, sy, INPUT_SIZE, INPUT_SIZE)" in prototype_js
 assert "maximum 16 megapixels" in prototype_js and "at least 32 × 32 pixels" in prototype_js
-assert prototype_js.index("resizeDimensions(bitmap); // Validate memory limits") < prototype_js.index("const bytes = await readModel(")
+assert "resizeDimensions(bitmap);" in prototype_js
+assert "const bytes = await readModel(" in prototype_js
+assert prototype_js.index("async function loadModel()") < prototype_js.index("async function run()")
+assert "if (!selectedFile || !session || busy) return" in prototype_js
 assert "typeof OffscreenCanvas === 'function'" in prototype_js
 assert "Try the browser's image-element decoder as a compatibility fallback." in prototype_js
 assert 'fetch(endpoint' not in prototype_js
