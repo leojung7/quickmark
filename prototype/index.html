@@ -28,11 +28,13 @@
 
   <section class="panel">
     <h2>2. Run local analysis</h2>
-    <p>The model is downloaded only after you press the button. First download: approximately <strong>43.7 MB</strong> (about 41.7 MiB). It is cached by this browser where storage permits.</p>
+    <p>Download the model once (approximately <strong>43.7 MB</strong>). After it is loaded, you can analyze multiple images without downloading it again. The model is cached by this browser where storage permits.</p>
     <div class="actions">
-      <button id="analyze" type="button" disabled>Download model &amp; analyze</button>
+      <button id="downloadModel" type="button">Download model</button>
+      <button id="analyze" type="button" disabled>Analyze selected image</button>
       <button id="cancel" type="button" class="secondary" hidden>Cancel download</button>
     </div>
+    <p id="modelState" class="muted">Model not loaded in this page yet.</p>
     <progress id="progress" max="100" value="0" hidden></progress>
     <p id="status" class="status" role="status" aria-live="polite">Choose an image to begin.</p>
   </section>
@@ -40,8 +42,12 @@
   <section class="panel" id="resultPanel" hidden>
     <h2>3. Prototype result</h2>
     <p id="resultScore" class="score"></p>
-    <dl id="details"></dl>
-    <p class="warning">This is the model's raw output transformed with a sigmoid, not a QuickMark-calibrated probability. It is not proof that an image is AI-generated or human-made. No accuracy claim is made by this prototype.</p>
+    <p id="resultExplanation"></p>
+    <details>
+      <summary>Technical details</summary>
+      <dl id="details"></dl>
+    </details>
+    <p class="warning">This score is not a probability. A score near 50 means the model output is near its decision midpoint; it does not mean there is a 50% chance the image is AI-generated. This prototype has not been calibrated or independently validated, and its score is not proof that an image is AI-generated or human-made.</p>
   </section>
 
   <section class="panel notes">
