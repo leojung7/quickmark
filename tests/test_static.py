@@ -39,7 +39,7 @@ assert 'TensorFold/detectra-v1/resolve/d8709d3c39aa69ab862748badce0d4a06e90bf4c/
 assert '1414b9aafaa01a644ed706224973f09b53a1388282104409862df9893b1b962b' in prototype_js
 assert 'crypto.subtle.digest' in prototype_js
 assert 'credentials: \'omit\'' in prototype_js
-assert 'image bytes are not sent' in prototype_html
+assert 'image bytes are not sent' in prototype_html.lower()
 assert 'AI-image detection' in prototype_html or 'Local AI image analysis' in prototype_html
 assert 'executionProviders: [attempt.ep]' in prototype_js
 assert "attempts.push({ engine: 'WebAssembly (CPU)'" in prototype_js
