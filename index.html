@@ -481,13 +481,21 @@
 <button type="button" id="cluesAgain" class="btn" hidden>Check again</button>
 <button type="button" id="cluesReimport" class="btn" hidden>Import original file</button>
 <section class="visual-ai-check" aria-labelledby="visualAiTitle">
-<div class="deep-check-heading"><div><h3 id="deepCheckTitle">Visual AI Detection</h3><p>Optional analysis of image pixels using an on-device AI model.</p></div><span class="experimental-label">Experimental</span></div>
-<p class="deep-check-explainer">This uses an AI detector model on your device. It is separate from Content Credentials and metadata. Its output is an estimate, not proof that an image is AI-generated or authentic.</p>
-<div class="deep-check-actions"><button type="button" id="visualAiDownload" class="btn">Download model (43.7 MB)</button><button type="button" id="visualAiAnalyze" class="btn go" disabled>Analyze image</button><button type="button" id="visualAiCancel" class="btn" hidden>Cancel</button></div>
+<div class="visual-ai-check-heading"><div><h3 id="visualAiTitle">Visual AI Detection</h3><p>Optional analysis of image pixels using an on-device AI model.</p></div><span class="experimental-label">Experimental</span></div>
+<p class="visual-ai-check-explainer">This model looks for patterns associated with AI-generated images. Its output is a signal, not proof of how an image was created.</p>
+<div class="visual-ai-check-actions"><button type="button" id="visualAiDownload" class="btn">Download model (43.7 MB)</button><button type="button" id="visualAiAnalyze" class="btn go" disabled>Analyze image</button><button type="button" id="visualAiCancel" class="btn" hidden>Cancel</button></div>
 <progress id="visualAiProgress" max="100" value="0" hidden></progress>
-<p id="visualAiModelState" class="deep-check-state">Model not downloaded. Your image will not be uploaded.</p>
-<p id="visualAiStatus" class="deep-check-status" role="status" aria-live="polite">Visual AI Detection has not been run.</p>
-<div id="visualAiResult" class="deep-check-result" hidden><strong id="visualAiScore"></strong><p id="visualAiExplanation"></p><details><summary>Technical details</summary><dl id="visualAiDetails"></dl></details></div>
+<p id="visualAiModelState" class="visual-ai-check-state">Model not downloaded. Your image will not be uploaded.</p>
+<p id="visualAiStatus" class="visual-ai-check-status" role="status" aria-live="polite">Visual AI Detection has not been run.</p>
+<div id="visualAiResult" class="visual-ai-check-result" hidden>
+<strong id="visualAiScore">Model signal</strong>
+<div class="visual-ai-meter-wrap">
+<div id="visualAiMeter" class="visual-ai-meter" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Model output position on the lower-to-higher AI signal scale: 0 out of 100"></div>
+<div class="visual-ai-meter-labels"><span>LOWER AI SIGNAL</span><span>HIGHER AI SIGNAL</span></div>
+</div>
+<p id="visualAiExplanation"></p>
+<details><summary>Technical details</summary><dl id="visualAiDetails"></dl></details>
+</div>
 </section>
 <p class="sheet-desc">Quick Check reads Content Credentials and metadata. Deep Check separately analyzes the image pixels. Neither result proves whether an image depicts a real event.</p>
 </div></div>
