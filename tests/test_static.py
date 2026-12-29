@@ -51,5 +51,8 @@ assert "MAX_PIXELS = 16000000" in prototype_js and "MAX_RESIZED_PIXELS = 1600000
 assert "Math.floor((resizedW - INPUT_SIZE) / 2)" in prototype_js
 assert "getImageData(sx, sy, INPUT_SIZE, INPUT_SIZE)" in prototype_js
 assert "maximum 16 megapixels" in prototype_js
+assert prototype_js.index("resizeDimensions(bitmap); // Validate memory limits") < prototype_js.index("const bytes = await readModel(")
+assert "typeof OffscreenCanvas === 'function'" in prototype_js
+assert "Try the browser's image-element decoder as a compatibility fallback." in prototype_js
 assert 'fetch(endpoint' not in prototype_js
 print('PASS: prototype uses pinned model revision, checksum verification, local inference, and explicit no-upload UI')
