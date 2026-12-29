@@ -16,7 +16,7 @@
   const NONE = 'No verifiable AI information found.';
   function summaryFor(kind) {
     const summaries = {
-      busy: 'Quick Check is examining this file on your device. This does not inspect the image visually.',
+      busy: 'Content & Credentials check is examining this file on your device. This does not inspect the image visually.',
       invalid: 'This file contains Content Credentials, but their digital validation failed. Any AI or editing details below are unverified claims. This does not prove the image is AI-generated.',
       unknown: 'The credential signature is valid, but its signer is not on QuickMark’s trusted list. The claims are therefore not verified as trusted provenance.',
       generated: 'A trusted credential declares that AI generation was involved. This verifies the credential’s declaration, not whether the image depicts a real event.',
@@ -24,11 +24,11 @@
       recorded: 'A trusted credential records editing but does not declare AI use. That does not prove AI was never used.',
       possible: 'Some metadata suggests possible AI involvement, but metadata can be changed. Treat this as a clue, not proof.',
       none: 'No verifiable AI provenance information was found. Credentials can be removed when images are copied or shared, so this does not mean the image is human-made.',
-      error: 'Quick Check could not complete verification. This result does not tell us whether the image was AI-generated or altered.',
+      error: 'Content & Credentials check could not complete verification. This result does not tell us whether the image was AI-generated or altered.',
       unavailable: 'The original image file is not available for a credential check. Reimport the original file to continue.',
       idle: 'Choose an image to inspect its Content Credentials and metadata.'
     };
-    return summaries[kind] || 'Quick Check reports provenance information found in the file. It does not analyze the image visually.';
+    return summaries[kind] || 'Content & Credentials check reports provenance information found in the file. It does not analyze the image visually.';
   }
   function show(kind, title, rows = {}, why = '') {
     $('cluesStatus').textContent = title;
