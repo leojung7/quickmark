@@ -286,6 +286,7 @@
     previewUrl = null;
     selectedFile = null;
     $('preview').hidden = true;
+    $('preview').removeAttribute('src');
     $('fileInfo').textContent = 'No image selected.';
     $('resultPanel').hidden = true;
     $('resultScore').textContent = '';
@@ -307,8 +308,12 @@
     }
     selectedFile = file;
     previewUrl = URL.createObjectURL(file);
+    $('preview').onerror = () => {
+      $('preview').hidden = true;
+      $('fileInfo').textContent = file.name + ' · Preview unavailable in this browser; the original file can still be analyzed locally.';
+    };
+    $('preview').onload = () => { $('preview').hidden = false; };
     $('preview').src = previewUrl;
-    $('preview').hidden = false;
     $('fileInfo').textContent = file.name + ' · ' + (file.size / 1048576).toFixed(2) + ' MiB';
     $('analyze').disabled = !session;
     status(session ? 'New image selected. Press Analyze selected image.' : 'Image selected. Download the model once to enable analysis.');
@@ -318,6 +323,7 @@
   $('analyze').addEventListener('click', run);
   updateModelState('Model not loaded in this page yet.');
   $('cancel').addEventListener('click', () => { if (aborter) aborter.abort(); });
+  $('preview').addEventListener('error', () => { $('preview').hidden = true; });
   addEventListener('pagehide', () => {
     if (aborter) aborter.abort();
     if (session) { session.release().catch(() => {}); session = null; }
