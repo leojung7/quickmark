@@ -84,3 +84,9 @@ assert 'does not prove the image is AI-generated' in clues
 assert 'does not mean the image is human-made' in clues
 assert "$('cluesDetails').open = false" in clues
 print('PASS: Quick Check uses plain-language explanations and keeps provenance separate from Deep Check')
+
+assert '#preview[hidden]{display:none!important}' in (root/'prototype/prototype.css').read_text(encoding='utf-8')
+assert '#imageFile{position:absolute' in (root/'prototype/prototype.css').read_text(encoding='utf-8')
+assert "$('preview').removeAttribute('src')" in prototype_js
+assert "Preview unavailable in this browser" in prototype_js
+print('PASS: hidden preview is not rendered before image selection; file picker is visually de-duplicated and preview failure is handled')
