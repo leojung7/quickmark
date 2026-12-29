@@ -56,3 +56,19 @@ assert "typeof OffscreenCanvas === 'function'" in prototype_js
 assert "Try the browser's image-element decoder as a compatibility fallback." in prototype_js
 assert 'fetch(endpoint' not in prototype_js
 print('PASS: prototype uses pinned model revision, checksum verification, local inference, and explicit no-upload UI')
+
+# Detector prototype: one-time model setup and repeatable per-image analysis.
+assert 'id="downloadModel"' in prototype_html
+assert 'Download model</button>' in prototype_html
+assert 'Analyze selected image</button>' in prototype_html
+assert 'Download model &amp; analyze' not in prototype_html
+assert "function loadModel()" in prototype_js
+assert "$('downloadModel').addEventListener('click', loadModel)" in prototype_js
+assert "if (!selectedFile || !session || busy) return" in prototype_js
+assert "Model ready. Choose an image" in prototype_js
+assert "Analysis complete for \"" in prototype_js
+assert "Raw model logit" in prototype_js
+assert "Math.abs(logit) < 0.05" in prototype_js
+assert "$('imageFile').value = ''" in prototype_js
+assert "The image was not uploaded." not in prototype_js
+print('PASS: detector model setup is separate from repeatable image analysis; results reset per selection and expose raw logits')
