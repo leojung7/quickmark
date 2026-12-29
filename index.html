@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#161d26" media="(prefers-color-scheme: dark)">
 <title>QuickMark — Fast Image Annotation</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src data: blob:; media-src blob:; connect-src 'self' https:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdn.jsdelivr.net 'wasm-unsafe-eval'; worker-src 'self' blob: https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; img-src data: blob:; media-src blob:; connect-src 'self' https:; base-uri 'none'; form-action 'none'">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -491,6 +491,7 @@
 <p class="sheet-desc">Frame extraction stays on this device. Imported frame becomes an editable PNG. This does not authenticate the video.</p>
 </div></div>
 <script src="clues.js" defer></script>
+<script src="detector.js" defer></script>
 <script src="app.js" defer></script>
 </body>
 </html>
