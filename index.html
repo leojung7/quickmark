@@ -479,6 +479,15 @@
 <details id="cluesDetails" class="check-details"><summary>View credential and metadata details</summary><dl id="cluesRows"></dl></details>
 <button type="button" id="cluesAgain" class="btn" hidden>Check again</button>
 <button type="button" id="cluesReimport" class="btn" hidden>Import original file</button>
+<section class="deep-check" aria-labelledby="deepCheckTitle">
+<div class="deep-check-heading"><div><h3 id="deepCheckTitle">Deep Check</h3><p>Optional visual AI analysis of the image itself.</p></div><span class="experimental-label">Experimental</span></div>
+<p class="deep-check-explainer">This uses an AI detector model on your device. It is separate from Content Credentials and metadata. Its output is an estimate, not proof that an image is AI-generated or authentic.</p>
+<div class="deep-check-actions"><button type="button" id="deepDownload" class="btn">Download model (43.7 MB)</button><button type="button" id="deepAnalyze" class="btn go" disabled>Analyze image</button><button type="button" id="deepCancel" class="btn" hidden>Cancel</button></div>
+<progress id="deepProgress" max="100" value="0" hidden></progress>
+<p id="deepModelState" class="deep-check-state">Model not downloaded. Your image will not be uploaded.</p>
+<p id="deepStatus" class="deep-check-status" role="status" aria-live="polite">Deep Check has not been run.</p>
+<div id="deepResult" class="deep-check-result" hidden><strong id="deepScore"></strong><p id="deepExplanation"></p><details><summary>Technical details</summary><dl id="deepDetails"></dl></details></div>
+</section>
 <p class="sheet-desc">Quick Check reads Content Credentials and metadata. Deep Check separately analyzes the image pixels. Neither result proves whether an image depicts a real event.</p>
 </div></div>
 <div id="videoPickerSheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="videoPickerTitle" hidden><div class="sheet-inner video-picker-inner">
