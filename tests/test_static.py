@@ -47,6 +47,9 @@ assert "window.QMDetector?.setImage(null)" in js
 assert 'id="visualAiDownload"' in html and 'id="visualAiAnalyze"' in html
 assert 'id="visualAiMeter"' in html and 'LOWER AI SIGNAL' in html and 'HIGHER AI SIGNAL' in html
 assert 'id="visualAiSummary"' in html
+assert 'class="visual-ai-caution"' in html and 'role="note"' in html
+assert 'A low score does not prove the image is real.' in html
+assert '.visual-ai-caution' in css and '#fff7e6' in css
 assert 'id="cluesNewFile"' in html and 'id="cluesPasteNew"' in html
 assert 'Upload new image' in html and 'Paste new image' in html
 assert "$('cluesPasteNew').onclick" in js and "$('cluesNewFile').onchange" in js
