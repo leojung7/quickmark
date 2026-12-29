@@ -43,5 +43,9 @@ assert 'image bytes are not sent' in prototype_html.lower()
 assert 'AI-image detection' in prototype_html or 'Local AI image analysis' in prototype_html
 assert 'executionProviders: [attempt.ep]' in prototype_js
 assert "attempts.push({ engine: 'WebAssembly (CPU)'" in prototype_js
+assert "https://*.hf.co" in prototype_html and "https://*.huggingface.co" in prototype_html
+assert "modelBytes = null; // The runtime now owns" in prototype_js
+assert "tensor?.dispose?.()" in prototype_js and "value?.dispose?.()" in prototype_js
+assert "chunks.length = 0" in prototype_js
 assert 'fetch(endpoint' not in prototype_js
 print('PASS: prototype uses pinned model revision, checksum verification, local inference, and explicit no-upload UI')
