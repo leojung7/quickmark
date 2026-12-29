@@ -136,7 +136,8 @@
   }
   function resizeDimensions(bitmap) {
     const w0 = bitmap.width, h0 = bitmap.height;
-    if (!w0 || !h0 || w0 * h0 > MAX_PIXELS) {
+    if (w0 < 32 || h0 < 32) throw new Error('Choose an image at least 32 × 32 pixels.');
+    if (w0 * h0 > MAX_PIXELS) {
       throw new Error('Image dimensions are too large for this prototype (maximum 16 megapixels).');
     }
     const scale = RESIZE_EDGE / Math.min(w0, h0);
