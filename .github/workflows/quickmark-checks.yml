@@ -42,4 +42,4 @@ jobs:
         run: |
           node --check app.js
           node --check clues.js
-          node --check prototype/prototype.js
+          node --check detector.js
