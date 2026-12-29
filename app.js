@@ -3772,7 +3772,7 @@
 
   // AI Clues V1: on-device metadata hints only; no network and no claimed signature validation.
   let cluesToken = 0;
-  function resetAiState() { window.QMClues.reset(); }
+  function resetAiState() { window.QMClues.reset(); window.QMDetector?.setImage(null); }
   const aiClose = () => { $('cluesSheet').hidden = true; };
   $('cluesClose').onclick = aiClose;
   // Structured local JPEG/PNG/WebP metadata extraction. No remote manifests or trust claims.
@@ -3831,6 +3831,7 @@
   let checkIntent = false, checking = null;
   function openAiCheck() { closeMorePanel(); $('cluesSheet').hidden = false; }
   function runAiCheck(blob) {
+    window.QMDetector?.setImage(blob, blob?.name || 'Imported image');
     const open = checkIntent; checkIntent = false;
     if (checking === blob) return;
     checking = blob;
