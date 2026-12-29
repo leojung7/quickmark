@@ -47,5 +47,9 @@ assert "https://*.hf.co" in prototype_html and "https://*.huggingface.co" in pro
 assert "modelBytes = null; // The runtime now owns" in prototype_js
 assert "tensor?.dispose?.()" in prototype_js and "value?.dispose?.()" in prototype_js
 assert "chunks.length = 0" in prototype_js
+assert "MAX_PIXELS = 16000000" in prototype_js
+assert "Math.floor((resizedW - INPUT_SIZE) / 2)" in prototype_js
+assert "getImageData(sx, sy, INPUT_SIZE, INPUT_SIZE)" in prototype_js
+assert "maximum 16 megapixels" in prototype_js
 assert 'fetch(endpoint' not in prototype_js
 print('PASS: prototype uses pinned model revision, checksum verification, local inference, and explicit no-upload UI')
