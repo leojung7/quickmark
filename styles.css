@@ -1176,3 +1176,16 @@ body { position: fixed; inset: 0; height: auto; }
 input:not([type="range"]), textarea, select, [contenteditable] { font-size: 16px !important; }
 /* The Replace confirmation must sit above the video and import panels */
 #confirmSheet { z-index: 60; }
+
+/* Plain-language Quick Check result hierarchy */
+#cluesSheet .check-result-head{display:flex;align-items:center;gap:9px;margin:14px 0 6px;font-size:17px}
+#cluesMark{display:inline-grid;place-items:center;min-width:26px;min-height:26px;font-weight:800}
+#cluesSummary{font-size:15px;line-height:1.55;margin:8px 0 12px}
+#cluesWhy{font-size:13px;line-height:1.5;color:var(--muted,#667085);margin:8px 0}
+#cluesDetails{border-top:1px solid var(--line,#d8dee8);border-bottom:1px solid var(--line,#d8dee8);padding:10px 0;margin:12px 0}
+#cluesDetails summary{cursor:pointer;font-weight:650;padding:4px 0}
+#cluesRows{margin:12px 0 4px}
+.deep-check-note{margin-top:16px;padding:12px;border:1px solid var(--line,#d8dee8);border-radius:12px}
+.deep-check-note h3{font-size:15px;margin:0 0 6px}
+.deep-check-note p{font-size:13px;line-height:1.5;margin:0 0 8px}
+.deep-check-note span{font-size:12px;font-weight:650;color:var(--muted,#667085)}
