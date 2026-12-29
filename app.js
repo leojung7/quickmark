@@ -3851,6 +3851,23 @@
   $('cluesAgain').onclick = () => { if (originalImportAvailable) runAiCheck(originalImportBlob); };
   $('cluesReimport').onclick = () => { aiClose(); $('btnImportPanel').click(); };
   $('btnPasteCheck').onclick = () => emptyImport.pasteImage(true);
+  // Let users start a new AI Check directly from the results sheet.
+  $('cluesPasteNew').onclick = () => {
+    $('cluesNewStatus').textContent = 'Opening clipboard…';
+    emptyImport.pasteImage(true);
+  };
+  $('cluesNewFile').onchange = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    checkIntent = true;
+    $('cluesNewStatus').textContent = 'Loading ' + (file.name || 'new image') + '…';
+    const ok = await importBlob(file, file.name || 'new-image', emptyImport.ui, $('cluesNewStatus'));
+    if (!ok) {
+      checkIntent = false;
+      $('cluesNewStatus').textContent = 'Could not load that image. Your previous image remains available.';
+    }
+  };
 
   // Local video frame picker. Never sends the source video to a server.
   let pickerVideoUrl = null;
