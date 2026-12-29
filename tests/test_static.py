@@ -47,6 +47,9 @@ assert "window.QMDetector?.setImage(blob" in js
 assert "window.QMDetector?.setImage(null)" in js
 assert 'id="visualAiDownload"' in html and 'id="visualAiAnalyze"' in html
 assert 'id="visualAiMeter"' in html and 'LOWER AI SIGNAL' in html and 'HIGHER AI SIGNAL' in html
+assert 'id="visualAiSummary"' in html
+assert 'Inconclusive — the model output is near the middle' in detector
+assert 'Lower AI-detector signal' in detector and 'Higher AI-detector signal' in detector
 assert 'id="visualAiTitle"' in html and 'aria-labelledby="visualAiTitle"' in html
 assert 'visual-ai-check-heading' in html and 'visual-ai-check-actions' in html
 assert 'detector.js' in html and 'https://cdn.jsdelivr.net' in html
