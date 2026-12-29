@@ -93,8 +93,8 @@
         </div>
         <label class="btn big-btn" for="emptyVideo">Video<input id="emptyVideo" type="file" accept="video/*" class="sr-only"></label>
       </div>
-      <button type="button" id="btnPasteCheck" class="btn big-btn">Paste &amp; Check AI</button>
-      <p class="check-note">Check Content Credentials and metadata for information about AI generation or editing.</p>
+      <button type="button" id="btnPasteCheck" class="btn big-btn">Paste &amp; Quick Check</button>
+      <p class="check-note">Quick Check looks for Content Credentials and metadata. It does not analyze the image itself.</p>
 
       <form id="urlForm" class="url-block" novalidate>
         <div class="url-field-row">
@@ -231,7 +231,7 @@
   </button>
   <button type="button" id="btnClues" class="tool-btn" aria-haspopup="dialog">
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-5-5"/></svg>
-    <span>AI Check<b id="cluesBadge" hidden></b></span>
+    <span>Quick Check<b id="cluesBadge" hidden></b></span>
   </button>
   <button type="button" data-t="circle" class="tool-btn" aria-pressed="false">
     <svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="12" rx="9" ry="7"/></svg>
@@ -472,13 +472,13 @@
 </div>
 
 <div id="cluesSheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="cluesTitle" hidden><div class="sheet-inner">
-<div class="sheet-head"><h2 id="cluesTitle">AI Check Results</h2><button id="cluesClose" type="button">Close</button></div>
+<div class="sheet-head"><h2 id="cluesTitle">Quick Check Results</h2><button id="cluesClose" type="button">Close</button></div>
 <p><b id="cluesMark" aria-hidden="true">?</b> <strong id="cluesStatus" role="status" aria-live="polite">No image to check.</strong></p>
 <dl id="cluesRows"></dl>
 <p id="cluesWhy"></p>
 <button type="button" id="cluesAgain" class="btn" hidden>Check again</button>
 <button type="button" id="cluesReimport" class="btn" hidden>Import original file</button>
-<p class="sheet-desc">AI Check reads credentials and metadata. It does not judge the picture itself, and images are never uploaded.</p>
+<p class="sheet-desc">Quick Check reads Content Credentials and metadata; it does not judge the image visually. Both checks are designed to run on this device without uploading the image.</p>
 </div></div>
 <div id="videoPickerSheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="videoPickerTitle" hidden><div class="sheet-inner video-picker-inner">
 <div class="sheet-head"><h2 id="videoPickerTitle">Choose video frame</h2><button type="button" id="videoPickerClose">Close</button></div>
