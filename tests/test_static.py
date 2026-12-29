@@ -48,6 +48,10 @@ assert "window.QMDetector?.setImage(null)" in js
 assert 'id="visualAiDownload"' in html and 'id="visualAiAnalyze"' in html
 assert 'id="visualAiMeter"' in html and 'LOWER AI SIGNAL' in html and 'HIGHER AI SIGNAL' in html
 assert 'id="visualAiSummary"' in html
+assert 'id="cluesNewFile"' in html and 'id="cluesPasteNew"' in html
+assert 'Upload new image' in html and 'Paste new image' in html
+assert "$('cluesPasteNew').onclick" in js and "$('cluesNewFile').onchange" in js
+assert 'emptyImport.pasteImage(true)' in js
 assert 'Inconclusive — the model output is near the middle' in detector
 assert 'Lower AI-detector signal' in detector and 'Higher AI-detector signal' in detector
 assert 'id="visualAiTitle"' in html and 'aria-labelledby="visualAiTitle"' in html
