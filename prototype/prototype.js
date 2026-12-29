@@ -134,18 +134,24 @@
       return img;
     } finally { URL.revokeObjectURL(url); }
   }
-  function preprocess(bitmap, ort) {
+  function resizeDimensions(bitmap) {
     const w0 = bitmap.width, h0 = bitmap.height;
-    if (!w0 || !h0 || w0 * h0 > MAX_PIXELS) throw new Error('Image dimensions are too large for this prototype (maximum 16 megapixels).');
-
-    // Match the model's reference transform: resize the shortest edge to 440
-    // first, then take a centered 384px crop from that resized image.
+    if (!w0 || !h0 || w0 * h0 > MAX_PIXELS) {
+      throw new Error('Image dimensions are too large for this prototype (maximum 16 megapixels).');
+    }
     const scale = RESIZE_EDGE / Math.min(w0, h0);
     const resizedW = Math.max(INPUT_SIZE, Math.round(w0 * scale));
     const resizedH = Math.max(INPUT_SIZE, Math.round(h0 * scale));
     if (resizedW * resizedH > MAX_RESIZED_PIXELS) {
       throw new Error('This image has an extreme aspect ratio and is too large to resize safely in this browser.');
     }
+    return { resizedW, resizedH };
+  }
+
+  function preprocess(bitmap, ort) {
+    const { resizedW, resizedH } = resizeDimensions(bitmap);
+    // Match the model's reference transform: resize the shortest edge to 440
+    // first, then take a centered 384px crop from that resized image.
     const canvas = typeof OffscreenCanvas === 'function'
       ? new OffscreenCanvas(resizedW, resizedH)
       : Object.assign(document.createElement('canvas'), { width: resizedW, height: resizedH });
@@ -184,24 +190,22 @@
       let bitmap, tensor, output, score, elapsed;
       try {
         bitmap = await decodeImage(selectedFile);
-        tensor = preprocess(bitmap, window.qmOrt || { Tensor: window.ort?.Tensor });
-        if (typeof bitmap.close === 'function') bitmap.close();
-        bitmap = null;
-
-        // Do not download the model until the selected image has decoded and passed
-        // the pixel/aspect-ratio limits.
+        resizeDimensions(bitmap); // Validate memory limits before downloading the model.
         if (!session) {
+          if (typeof bitmap.close === 'function') bitmap.close();
+          bitmap = null;
           const bytes = await readModel((p, message) => { $('progress').value = p; status(message); });
           const ready = await createSession(bytes);
           session = ready.session;
           modelBytes = null; // The runtime now owns the initialized model; release the download buffer.
           window.qmDetectorEngine = ready.engine;
           window.qmOrt = ready.ort;
-          // Rebuild the tensor with the initialized runtime's Tensor constructor.
-          tensor.dispose();
-          tensor = preprocess(await decodeImage(selectedFile), window.qmOrt);
+          bitmap = await decodeImage(selectedFile);
         }
 
+        tensor = preprocess(bitmap, window.qmOrt);
+        if (typeof bitmap.close === 'function') bitmap.close();
+        bitmap = null;
         status('Analyzing locally…');
         const started = performance.now();
         output = await session.run({ [session.inputNames[0]]: tensor });
