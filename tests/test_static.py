@@ -17,6 +17,12 @@ assert not missing,missing
 assert 'media-src blob:' in html
 assert 'syncAiHighlight' not in js
 assert 'AI Check Results' in html and 'id="btnPasteCheck"' in html
+clues=(root/'clues.js').read_text(encoding='utf-8')
+assert 'METADATA_SCAN_LIMIT = 8 * 1024 * 1024' in clues
+assert 'blob.slice(0, METADATA_SCAN_LIMIT).arrayBuffer()' in clues
+assert 'await blob.arrayBuffer()' not in clues, 'C2PA inspection must not copy the entire source blob into memory'
+assert 'remoteManifestFetch: false' in clues and 'ocspFetch: false' in clues
+assert 'validation_state' in clues and "state !== 'Trusted'" in clues
 assert "$('btnPaste').onclick();" not in js, 'Paste & Check AI must not trigger another button'
 for f in ('clues.js','vendor/c2pa.js','vendor/c2pa_worker.js','vendor/c2pa_bg.wasm','vendor/C2PA-TRUST-LIST.pem','vendor/C2PA-TSA-TRUST-LIST.pem'):
  assert (root/f).stat().st_size>0, f
