@@ -16,7 +16,10 @@ missing=set(re.findall(r"\$\('([^']+)'\)",js))-set(p.ids)
 assert not missing,missing
 assert 'media-src blob:' in html
 assert 'syncAiHighlight' not in js
-assert 'AI Check Results' in html and 'id="btnPasteCheck"' in html
+assert 'Quick Check Results' in html and 'id="btnPasteCheck"' in html
+assert 'Paste &amp; Quick Check' in html
+assert 'id="cluesSummary"' in html and 'id="cluesDetails"' in html
+assert 'Deep Check' in html and 'Not available in the editor yet' in html
 clues=(root/'clues.js').read_text(encoding='utf-8')
 assert 'METADATA_SCAN_LIMIT = 8 * 1024 * 1024' in clues
 assert 'blob.slice(0, METADATA_SCAN_LIMIT).arrayBuffer()' in clues
@@ -75,3 +78,9 @@ assert "Math.abs(logit) < 0.05" in prototype_js
 assert "$('imageFile').value = ''" in prototype_js
 assert "The image was not uploaded." not in prototype_js
 print('PASS: detector model setup is separate from repeatable image analysis; results reset per selection and expose raw logits')
+
+assert 'function summaryFor(kind)' in clues
+assert 'does not prove the image is AI-generated' in clues
+assert 'does not mean the image is human-made' in clues
+assert "$('cluesDetails').open = false" in clues
+print('PASS: Quick Check uses plain-language explanations and keeps provenance separate from Deep Check')
