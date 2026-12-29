@@ -160,7 +160,16 @@
       $('visualAiMeter').style.setProperty('--signal-position',displayScore+'%');
       $('visualAiMeter').setAttribute('aria-valuenow',displayScore.toFixed(1));
       $('visualAiMeter').setAttribute('aria-label','Model output position on the lower-to-higher AI signal scale: '+displayScore.toFixed(1)+' out of 100');
-      $('visualAiExplanation').textContent='The marker shows where this image falls on the model’s AI-generation output scale. A marker toward the left is a lower AI-detector signal; toward the right is a higher signal. This is not a validated probability and cannot prove whether an image is AI-generated or human-created.';
+      let summary;
+      if (Math.abs(logit) < 0.05) {
+        summary = 'Inconclusive — the model output is near the middle of its scale.';
+      } else if (displayScore < 50) {
+        summary = 'Lower AI-detector signal — this is not proof that the image is human-created.';
+      } else {
+        summary = 'Higher AI-detector signal — this is not proof that the image is AI-generated.';
+      }
+      $('visualAiSummary').textContent=summary;
+      $('visualAiExplanation').textContent='The marker shows the model’s output on a lower-to-higher AI signal scale. The output is not a validated probability, and this experimental detector has not been independently validated by QuickMark. Treat the result as one limited clue, not an authenticity verdict.';
       const rows=[['Image analyzed',name],['Model output (0–100 scale)',displayScore.toFixed(2)],['Raw model logit',logit.toFixed(6)],['Execution engine',window.qmDetectorEngine],['Model','TensorFold Detectra v1 · ONNX'],['Model file','43,684,258 bytes · SHA-256 verified'],['Inference time',elapsed+' ms (excludes download and startup)'],['Output tensor',session.outputNames[0]+' · first value read']];
       $('visualAiDetails').replaceChildren(...rows.flatMap(([k,v])=>{const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=k;dd.textContent=v;return [dt,dd];}));
       $('visualAiResult').hidden=false;
@@ -176,7 +185,7 @@
   function setImage(blob,name) {
     imageBlob=blob||null;imageName=name||blob?.name||'Imported image';
     $('visualAiResult').hidden=true;
-    $('visualAiScore').textContent='';$('visualAiExplanation').textContent='';$('visualAiDetails').replaceChildren();
+    $('visualAiScore').textContent='';$('visualAiSummary').textContent='';$('visualAiExplanation').textContent='';$('visualAiDetails').replaceChildren();
     status(blob?'Image ready for optional Visual AI Detection.':'Import an image to enable Visual AI Detection.');
     controls();
   }
