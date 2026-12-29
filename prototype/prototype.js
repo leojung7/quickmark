@@ -17,7 +17,7 @@
     busy = value;
     $('analyze').disabled = value || !selectedFile;
     $('imageFile').disabled = value;
-    $('cancel').hidden = !value;
+    $('cancel').hidden = !value || !aborter;
   }
   function hex(buffer) {
     return [...new Uint8Array(buffer)].map((v) => v.toString(16).padStart(2, '0')).join('');
@@ -66,6 +66,7 @@
 
     status('Downloading the model (about 43.7 MB)…');
     aborter = new AbortController();
+    $('cancel').hidden = false;
     const response = await fetch(MODEL_URL, { signal: aborter.signal, credentials: 'omit', mode: 'cors' });
     if (!response.ok || !response.body) throw new Error('Model download failed (HTTP ' + response.status + ').');
     const total = Number(response.headers.get('content-length')) || MODEL_BYTES;
@@ -82,8 +83,12 @@
     } catch (e) {
       await reader.cancel().catch(() => {});
       throw e;
-    } finally { aborter = null; }
+    } finally {
+      aborter = null;
+      $('cancel').hidden = true;
+    }
     const blob = new Blob(chunks, { type: 'application/octet-stream' });
+    chunks.length = 0;
     if (blob.size !== MODEL_BYTES) throw new Error('Model size check failed. Expected ' + MODEL_BYTES + ' bytes, received ' + blob.size + '.');
     const buf = await blob.arrayBuffer();
     status('Verifying the model download…');
@@ -159,25 +164,35 @@
     $('progress').value = 0;
     $('resultPanel').hidden = true;
     try {
-      const bytes = await readModel((p, message) => { $('progress').value = p; status(message); });
       if (!session) {
+        const bytes = await readModel((p, message) => { $('progress').value = p; status(message); });
         const ready = await createSession(bytes);
         session = ready.session;
+        modelBytes = null; // The runtime now owns the initialized model; release the download buffer.
         window.qmDetectorEngine = ready.engine;
         window.qmOrt = ready.ort;
       }
       status('Preparing the selected image locally…');
       const bitmap = await decodeImage(selectedFile);
-      let tensor;
-      try { tensor = preprocess(bitmap, window.qmOrt); }
-      finally { if (typeof bitmap.close === 'function') bitmap.close(); }
-      status('Analyzing locally…');
-      const started = performance.now();
-      const output = await session.run({ [session.inputNames[0]]: tensor });
-      const elapsed = Math.round(performance.now() - started);
-      const logit = Number(output[session.outputNames[0]].data[0]);
-      const score = 1 / (1 + Math.exp(-logit));
-      if (!Number.isFinite(score)) throw new Error('The model returned an invalid result.');
+      let tensor, output, score, elapsed;
+      try {
+        tensor = preprocess(bitmap, window.qmOrt);
+        status('Analyzing locally…');
+        const started = performance.now();
+        output = await session.run({ [session.inputNames[0]]: tensor });
+        elapsed = Math.round(performance.now() - started);
+        const logit = Number(output[session.outputNames[0]].data[0]);
+        score = 1 / (1 + Math.exp(-logit));
+        if (!Number.isFinite(score)) throw new Error('The model returned an invalid result.');
+      } finally {
+        try { tensor?.dispose?.(); } catch {}
+        if (output) {
+          for (const value of Object.values(output)) {
+            try { value?.dispose?.(); } catch {}
+          }
+        }
+        if (typeof bitmap.close === 'function') bitmap.close();
+      }
       $('resultScore').textContent = 'Raw model score: ' + (score * 100).toFixed(1) + ' / 100';
       const rows = [
         ['Execution engine', window.qmDetectorEngine],
