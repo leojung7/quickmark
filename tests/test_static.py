@@ -31,3 +31,17 @@ assert 'sourceType' in js and 'videoUseFrame' in js
 for name in ('renderExportBlob','undo','redo','rotateImage','pickerRedacted','validateObjs','openDB','loadImageBlob'):
  assert f'function {name}(' in js,name
 print('PASS: static CSP, references, removed obsolete call, preserved edit/export function declarations')
+
+# Isolated AI detector prototype: pinned model, explicit local-only execution.
+prototype_html=(root/'prototype/index.html').read_text(encoding='utf-8')
+prototype_js=(root/'prototype/prototype.js').read_text(encoding='utf-8')
+assert 'TensorFold/detectra-v1/resolve/d8709d3c39aa69ab862748badce0d4a06e90bf4c/model.onnx' in prototype_js
+assert '1414b9aafaa01a644ed706224973f09b53a1388282104409862df9893b1b962b' in prototype_js
+assert 'crypto.subtle.digest' in prototype_js
+assert 'credentials: \'omit\'' in prototype_js
+assert 'image bytes are not sent' in prototype_html
+assert 'AI-image detection' in prototype_html or 'Local AI image analysis' in prototype_html
+assert 'executionProviders: [attempt.ep]' in prototype_js
+assert "attempts.push({ engine: 'WebAssembly (CPU)'" in prototype_js
+assert 'fetch(endpoint' not in prototype_js
+print('PASS: prototype uses pinned model revision, checksum verification, local inference, and explicit no-upload UI')
