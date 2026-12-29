@@ -296,15 +296,13 @@
       return;
     }
     if (!/^image\/(jpeg|png|webp|avif|heic|heif)$/i.test(file.type) || file.size === 0) {
-      status('Choose a supported JPEG, PNG, WebP, AVIF or HEIC image.');
-      $('analyze').disabled = true;
       status('That file is not a supported image. Choose a JPEG, PNG, WebP, AVIF or HEIC image.');
+      $('analyze').disabled = true;
       return;
     }
     if (file.size > MAX_IMAGE_BYTES) {
       status('This image is larger than the 40 MB prototype limit.');
       $('analyze').disabled = true;
-      status('This image is larger than the 40 MB prototype limit.');
       return;
     }
     selectedFile = file;
