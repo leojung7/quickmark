@@ -1,3 +1,7 @@
+# Current model: Sieve w5810 (MIT)
+
+Replaces Detectra v1, which missed a Gemini image. Figures published by the Sieve author are not independently validated. The notes below describe the earlier candidate.
+
 # QuickMark local AI detector evaluation
 
 Status: **enabled in QuickMark for personal use; accuracy not independently validated**

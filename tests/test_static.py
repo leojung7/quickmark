@@ -36,10 +36,10 @@ print('PASS: static CSP, references, removed obsolete call, preserved edit/expor
 
 
 detector=(root/'detector.js').read_text(encoding='utf-8')
-assert 'TensorFold/detectra-v1/resolve/d8709d3c39aa69ab862748badce0d4a06e90bf4c/model.onnx' in detector
-assert '1414b9aafaa01a644ed706224973f09b53a1388282104409862df9893b1b962b' in detector
+assert 'models/sieve-w5810-fp16.onnx' in detector
+assert '8392faaf0191c339ed76cf68861b1f4fac15da67e8669fa222e3181c59b2d748' in detector
 assert 'crypto.subtle.digest' in detector and "credentials:'omit'" in detector
-assert 'quickmark-detectra-production-v1' in detector
+assert 'quickmark-sieve-v1' in detector
 assert 'window.QMDetector' in detector and 'function setImage' in detector
 assert 'not a validated probability' in detector and 'image not uploaded' in detector
 assert "window.QMDetector?.setImage(blob" in js

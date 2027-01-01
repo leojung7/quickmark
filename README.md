@@ -7,7 +7,7 @@ QuickMark is a local-first, mobile-friendly image annotation tool for iOS, Andro
 - The production editor is published through GitHub Pages.
 - **Quick Check** inspects Content Credentials (C2PA) and limited metadata clues. It reports provenance claims and validation status; it does not analyze image pixels or determine whether a picture depicts a real event.
 - **Visual AI Detection** is an optional visual AI detector integrated directly below Quick Check. The model is downloaded only after the user chooses **Download model**. Analysis runs locally in the browser; imported image bytes are not sent to the model host or inference service.
-- Visual AI Detection gives an estimate, not proof. Its accuracy has not been independently validated. The engine is hosted in vendor/ort; the model is downloaded from Hugging Face on request and checked by SHA-256.
+- Visual AI Detection gives an estimate, not proof. Its accuracy has not been independently validated. The engine is hosted in vendor/ort; the model is stored in models/ (Sieve, MIT) and loaded on request and checked by SHA-256.
 - The standalone prototype page has been retired. The production editor is the only user-facing detector experience.
 
 ## Privacy and data handling
@@ -22,7 +22,7 @@ Invalid, untrusted, and metadata-only findings are shown as unverified. Revocati
 
 ## Visual AI Detection: visual AI detector
 
-Visual AI Detection uses a pinned ONNX model and ONNX Runtime Web. It attempts WebGPU first and falls back to WebAssembly (CPU). The model file is approximately 43.7 MB. Users download it once on demand; subsequent use may be served from browser cache.
+Visual AI Detection uses the pinned Sieve w5810 ONNX model and ONNX Runtime Web. It attempts WebGPU first and falls back to WebAssembly (CPU). The model file is approximately 43.7 MB. Users download it once on demand; subsequent use may be served from browser cache.
 
 The displayed value is a sigmoid-transformed model output. It has not been calibrated on an independent QuickMark evaluation set, and a value near the midpoint is inconclusive. Publisher-reported benchmark results are not QuickMark results. Do not use Visual AI Detection to decide whether an individual image is genuine, whether a person did something, or whether an event occurred.
 

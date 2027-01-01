@@ -1,10 +1,11 @@
 (() => {
   'use strict';
   const $ = (id) => document.getElementById(id);
-  const MODEL_URL = 'https://huggingface.co/TensorFold/detectra-v1/resolve/d8709d3c39aa69ab862748badce0d4a06e90bf4c/model.onnx?download=true';
-  const MODEL_SHA256 = '1414b9aafaa01a644ed706224973f09b53a1388282104409862df9893b1b962b';
-  const MODEL_BYTES = 43684258;
-  const CACHE_NAME = 'quickmark-detectra-production-v1';
+  const MODEL_URL = 'models/sieve-w5810-fp16.onnx';
+  const MODEL_SHA256 = '8392faaf0191c339ed76cf68861b1f4fac15da67e8669fa222e3181c59b2d748';
+  const MODEL_BYTES = 43772286;
+  const BIAS = 0.2; // Sieve's calibration
+  const CACHE_NAME = 'quickmark-sieve-v1';
   const ORT_VERSION = '1.20.1';
   const INPUT_SIZE = 384, RESIZE_EDGE = 440;
   const MEAN = [0.485, 0.456, 0.406], STD = [0.229, 0.224, 0.225];
@@ -105,23 +106,72 @@
     if (rw*rh>MAX_RESIZED_PIXELS) throw new Error('This image aspect ratio is too extreme to process safely.');
     return {rw,rh};
   }
-  function preprocess(bitmap,runtime) {
-    const {rw,rh}=resizeDimensions(bitmap);
-    const canvas=typeof OffscreenCanvas==='function'?new OffscreenCanvas(rw,rh):Object.assign(document.createElement('canvas'),{width:rw,height:rh});
-    let pixels;
+  // Same image preparation as Sieve (MIT): Pillow-style antialiased bilinear resize, so
+  // scores do not depend on how each browser scales pictures.
+  function resample(src, dw, dh) {
+    const pass = (data, sw, sh, dsize, horizontal) => {
+      const size = horizontal ? sw : sh, scale = size / dsize, support = Math.max(scale, 1);
+      const ow = horizontal ? dsize : sw, oh = horizontal ? sh : dsize, out = new Float32Array(ow * oh * 4);
+      const bounds = [];
+      for (let i = 0; i < dsize; i++) {
+        const center = (i + 0.5) * scale, lo = Math.max(0, Math.floor(center - support)), hi = Math.min(size, Math.ceil(center + support));
+        const w = new Float32Array(hi - lo); let sum = 0;
+        for (let k = lo; k < hi; k++) { const v = Math.max(0, 1 - Math.abs((k + 0.5 - center) / support)); w[k - lo] = v; sum += v; }
+        if (sum > 0) for (let k = 0; k < w.length; k++) w[k] /= sum;
+        bounds.push([lo, w]);
+      }
+      for (let y = 0; y < oh; y++) for (let x = 0; x < ow; x++) {
+        const [lo, w] = bounds[horizontal ? x : y]; let r = 0, g = 0, b = 0;
+        for (let k = 0; k < w.length; k++) {
+          const j = horizontal ? (y * sw + lo + k) * 4 : ((lo + k) * sw + x) * 4;
+          r += data[j] * w[k]; g += data[j + 1] * w[k]; b += data[j + 2] * w[k];
+        }
+        const o = (y * ow + x) * 4; out[o] = r; out[o + 1] = g; out[o + 2] = b;
+      }
+      return out;
+    };
+    const d = pass(pass(src.data, src.width, src.height, dw, true), dw, src.height, dh, false);
+    return { data: new Uint8ClampedArray(d.map(Math.round)), width: dw, height: dh };
+  }
+  function pixelsOf(bitmap) {
+    const canvas=typeof OffscreenCanvas==='function'?new OffscreenCanvas(bitmap.width,bitmap.height):Object.assign(document.createElement('canvas'),{width:bitmap.width,height:bitmap.height});
     try {
       const ctx=canvas.getContext('2d',{willReadFrequently:true});
       if (!ctx) throw new Error('Local image processing is unavailable.');
-      ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';ctx.drawImage(bitmap,0,0,rw,rh);
-      pixels=ctx.getImageData(Math.floor((rw-INPUT_SIZE)/2),Math.floor((rh-INPUT_SIZE)/2),INPUT_SIZE,INPUT_SIZE).data;
+      ctx.drawImage(bitmap,0,0);
+      return ctx.getImageData(0,0,bitmap.width,bitmap.height);
     } finally { canvas.width=0;canvas.height=0; }
-    const plane=INPUT_SIZE*INPUT_SIZE,values=new Float32Array(3*plane);
-    for(let i=0;i<plane;i++){
-      values[i]=(pixels[i*4]/255-MEAN[0])/STD[0];
-      values[plane+i]=(pixels[i*4+1]/255-MEAN[1])/STD[1];
-      values[2*plane+i]=(pixels[i*4+2]/255-MEAN[2])/STD[2];
+  }
+  function tensorFromCrop(img, runtime) {
+    const x0=Math.floor((img.width-INPUT_SIZE)/2), y0=Math.floor((img.height-INPUT_SIZE)/2);
+    const plane=INPUT_SIZE*INPUT_SIZE, values=new Float32Array(3*plane);
+    for (let y=0;y<INPUT_SIZE;y++) for (let x=0;x<INPUT_SIZE;x++) {
+      const j=((y0+y)*img.width+x0+x)*4, i=y*INPUT_SIZE+x;
+      for (let c=0;c<3;c++) values[c*plane+i]=(img.data[j+c]/255-MEAN[c])/STD[c];
     }
     return new runtime.Tensor('float32',values,[1,3,INPUT_SIZE,INPUT_SIZE]);
+  }
+  function resized(img, edge) {
+    const scale=edge/Math.min(img.width,img.height);
+    return resample(img, Math.max(INPUT_SIZE,Math.round(img.width*scale)), Math.max(INPUT_SIZE,Math.round(img.height*scale)));
+  }
+  async function run(img) {
+    const tensor=tensorFromCrop(img,ort);
+    try {
+      const output=await session.run({[session.inputNames[0]]:tensor});
+      const value=Number(output[session.outputNames[0]]?.data?.[0]);
+      for (const v of Object.values(output)) v?.dispose?.();
+      if (!Number.isFinite(value)) throw new Error('The model returned an invalid result.');
+      return value;
+    } finally { tensor.dispose?.(); }
+  }
+  const sigmoid = (z) => 1 / (1 + Math.exp(-z));
+  // Standard view; when unsure, average with a second view that keeps original pixels
+  async function score(img) {
+    let logit=await run(resized(img,RESIZE_EDGE));
+    const first=sigmoid(logit+BIAS);
+    if (first>=0.25 && first<=0.85) logit=(logit+await run(Math.min(img.width,img.height)>=INPUT_SIZE?img:resized(img,INPUT_SIZE)))/2;
+    return { logit, score: sigmoid(logit+BIAS) };
   }
   async function downloadModel() {
     if (session || busy) return;
@@ -143,20 +193,18 @@
     if (!imageBlob || !session || busy) return;
     if (imageBlob.size>MAX_IMAGE_BYTES) { status('This image exceeds the 40 MB Visual AI Detection limit.');return; }
     const blob=imageBlob, name=imageName;busy=true;controls();$('visualAiResult').hidden=true;
-    let bitmap,tensor,output;
+    let bitmap;
     try {
       status('Preparing the image locally…');
-      bitmap=await decodeImage(blob);resizeDimensions(bitmap);tensor=preprocess(bitmap,ort);
+      bitmap=await decodeImage(blob);resizeDimensions(bitmap);
+      const img=pixelsOf(bitmap);
       if (bitmap.close) bitmap.close();bitmap=null;
       status('Running visual analysis on this device…');
       const started=performance.now();
-      output=await session.run({[session.inputNames[0]]:tensor});
+      const {logit,score:signal}=await score(img);
       if (blob !== imageBlob) return; // another image was imported while this one was being analyzed
-      const elapsed=Math.round(performance.now()-started),out=output[session.outputNames[0]];
-      if(!out?.data||out.data.length<1)throw new Error('The model returned an empty result.');
-      const logit=Number(out.data[0]),score=1/(1+Math.exp(-logit));
-      if(!Number.isFinite(logit)||!Number.isFinite(score))throw new Error('The model returned an invalid result.');
-      const displayScore=score*100;
+      const elapsed=Math.round(performance.now()-started);
+      const displayScore=signal*100;
       $('visualAiScore').textContent='Model signal';
       $('visualAiMeter').style.setProperty('--signal-position',displayScore+'%');
       $('visualAiMeter').setAttribute('aria-valuenow',displayScore.toFixed(1));
@@ -171,14 +219,12 @@
       }
       $('visualAiSummary').textContent=summary;
       $('visualAiExplanation').textContent='The marker shows the model’s output on a lower-to-higher AI signal scale. The output is not a validated probability, it examines only the center of the picture, and its accuracy has not been independently checked. Treat the result as one limited clue, not an authenticity verdict.';
-      const rows=[['Image analyzed',name],['Model output (0–100 scale)',displayScore.toFixed(2)],['Raw model logit',logit.toFixed(6)],['Execution engine',window.qmDetectorEngine],['Model','TensorFold Detectra v1 · ONNX'],['Model file','43,684,258 bytes · SHA-256 verified'],['Inference time',elapsed+' ms (excludes download and startup)'],['Output tensor',session.outputNames[0]+' · first value read']];
+      const rows=[['Image analyzed',name],['Model output (0–100 scale)',displayScore.toFixed(2)],['Raw model logit',logit.toFixed(6)],['Execution engine',window.qmDetectorEngine],['Model','Sieve w5810 · ONNX'],['Model file','43,772,286 bytes · SHA-256 verified'],['Inference time',elapsed+' ms (excludes download and startup)'],['Output tensor',session.outputNames[0]+' · first value read']];
       $('visualAiDetails').replaceChildren(...rows.flatMap(([k,v])=>{const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=k;dd.textContent=v;return [dt,dd];}));
       $('visualAiResult').hidden=false;
       status('Visual AI Detection complete for "'+name+'". Image processed on this device; image not uploaded.');
     } catch(e) { console.error(e);status(e.name==='AbortError'?'Analysis cancelled.':(e.message||'Visual AI Detection failed.')); }
     finally {
-      try{tensor?.dispose?.();}catch{}
-      if(output)for(const value of Object.values(output)){try{value?.dispose?.();}catch{}}
       if(bitmap?.close)bitmap.close();
       busy=false;controls();
     }
